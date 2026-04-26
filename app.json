@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "nanoApp",
+    "slug": "nanoapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#fcfcfc"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nanoapp.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#fcfcfc"
+      },
+      "package": "com.nanoapp.app",
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "@rnmapbox/maps"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "52a7c4a8-962f-470f-85e3-a064936c3956"
+      }
+    }
+  }
+}
