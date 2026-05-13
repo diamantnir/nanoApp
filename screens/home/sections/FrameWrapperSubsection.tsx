@@ -20,29 +20,7 @@ const watchCards = [
 export function FrameWrapperSubsection() {
   return (
     <View style={styles.wrap}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.hScroll}
-      >
-        {watchCards.map((watch, index) => (
-          <View key={`${watch.title}-${index}`} style={styles.card}>
-            <Image source={{ uri: watch.imageSrc }} style={styles.thumb} resizeMode="cover" />
-            <Text style={styles.title} numberOfLines={1}>
-              {watch.title}
-            </Text>
-            <View style={styles.subRow}>
-              <Text style={styles.sub}>{watch.subtitleLeft}</Text>
-              <View style={styles.dot} />
-              <Text style={styles.sub}>{watch.subtitleRight}</Text>
-            </View>
-          </View>
-        ))}
-        <View style={[styles.card, styles.addCard]}>
-          <RemoteIcon uri={images.plusOutline} width={36} height={36} />
-          <Text style={styles.addText}>Add Ne</Text>
-        </View>
-      </ScrollView>
+     
     </View>
   );
 }

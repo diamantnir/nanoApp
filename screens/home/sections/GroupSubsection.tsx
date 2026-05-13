@@ -1,13 +1,24 @@
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { images } from "../../../constants/images";
 import { RemoteIcon } from "../../../components/RemoteIcon";
+import type { RootStackParamList } from "../../../navigation/types";
 
-const collectionItems = [
-  { title: "Land-Dweller", meta: "Home · Now", image: images.watchPlaceholder, isAddNew: false as const },
-  { title: "Land-Dweller", meta: "Home · Now", image: images.watchPlaceholder, isAddNew: false as const },
-  { title: "Add New", meta: "", image: "", isAddNew: true as const },
-];
+export type HomeWatchCard = {
+  _id: string;
+  name: string;
+  meta: string;
+  image: string;
+};
 
 const alertItems = [
   {
@@ -28,9 +39,16 @@ const alertItems = [
   },
 ];
 
-export function GroupSubsection() {
+type Props = {
+  navigation: NativeStackNavigationProp<RootStackParamList, keyof RootStackParamList>;
+  watches: HomeWatchCard[];
+  watchesLoading: boolean;
+};
+
+const WATCH_TILE_WIDTH = 120;
+
+export function GroupSubsection({ navigation, watches, watchesLoading }: Props) {
   const { width } = useWindowDimensions();
-  const colW = (Math.min(width, 400) - 32 - 16) / 3;
 
   return (
     <View style={styles.outer}>
@@ -47,47 +65,63 @@ export function GroupSubsection() {
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.heroContent}>
-              <View style={styles.heroTextBlock}>
-                <Text style={styles.heroTitle}>
-                  Preserve Your{"\n"}Watch Collection
-                </Text>
-                <Text style={styles.heroBody}>
-                  A premium protection system designed to secure your watch and preserve its value.
-                </Text>
-              </View>
-              <Pressable
-                style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
-                onPress={() => undefined}
-              >
-                <RemoteIcon uri={images.iconProtection} width={20} height={20} />
-                <Text style={styles.ctaText}>Activate Protection</Text>
-              </Pressable>
+            <View style={styles.heroTextBlock}>
+              <Text style={styles.heroTitle}>Preserve Your{"\n"}Watch Collection</Text>
+              <Text style={styles.heroBody}>
+                A premium protection system designed to secure your watch and preserve its value.
+              </Text>
             </View>
+            <Pressable
+              style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
+              onPress={() => navigation.navigate("Protect")}
+            >
+              <RemoteIcon uri={images.iconProtection} width={20} height={20} />
+              <Text style={styles.ctaText}>Activate Protection</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.collectionSection}>
           <View style={styles.collectionHeader}>
             <Text style={styles.collectionTitle}>My Watch Collection</Text>
-            <Pressable onPress={() => undefined} hitSlop={8}>
+            <Pressable onPress={() => navigation.navigate("Tutorials")} hitSlop={8}>
               <Text style={styles.seeAll}>See all</Text>
             </Pressable>
           </View>
-          <View style={styles.gridRow}>
-            {collectionItems.map((item, index) =>
-              item.isAddNew ? (
-                <View key={`c-${index}`} style={[styles.addCard, { width: colW }]}>
-                  <Text style={styles.addPlus}>+</Text>
-                  <Text style={styles.addLabel}>Add New</Text>
-                </View>
-              ) : (
-                <View key={`c-${index}`} style={[styles.watchCard, { width: colW }]}>
+          {watchesLoading ? (
+            <ActivityIndicator style={{ marginVertical: 16 }} color="#023f3c" />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              nestedScrollEnabled
+              style={styles.collectionScroll}
+              contentContainerStyle={styles.collectionScrollContent}
+            >
+              {watches.map((item) => (
+                <Pressable
+                  key={item._id}
+                  style={[styles.watchCard, { width: WATCH_TILE_WIDTH }]}
+                  onPress={() => navigation.navigate("Tutorials")}
+                >
                   <RemoteIcon uri={item.image} width={80} height={78} style={styles.watchImg} />
-                  <Text style={styles.watchTitle}>{item.title}</Text>
-                  <Text style={styles.watchMeta}>{item.meta}</Text>
-                </View>
-              ),
-            )}
-          </View>
+                  <Text style={styles.watchTitle} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.watchMeta} numberOfLines={1}>
+                    {item.meta}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                style={styles.addCard}
+                onPress={() => navigation.navigate("SelectBrand")}
+              >
+                <Text style={styles.addPlus}>+</Text>
+                <Text style={styles.addLabel}>Add New</Text>
+              </Pressable>
+            </ScrollView>
+          )}
         </View>
 
         <View style={styles.feedHeaderRow}>
@@ -97,17 +131,27 @@ export function GroupSubsection() {
         {alertItems.map((alert, index) => (
           <View
             key={`a-${index}`}
-            style={[styles.alertCard, { borderLeftColor: alert.border, borderLeftWidth: 4 }]}
+            style={[
+              styles.alertCard,
+              {
+                width: Math.min(320, Math.min(width, 400) - 32),
+                borderLeftColor: alert.border,
+              },
+            ]}
           >
-            <View style={[styles.alertIcon, { backgroundColor: alert.iconWrap }]}>
-              <RemoteIcon uri={alert.icon} width={20} height={20} />
-            </View>
-            <View style={styles.alertBody}>
-              <View style={styles.alertTop}>
-                <Text style={styles.alertTitle}>{alert.title}</Text>
-                <Text style={styles.alertTime}>{alert.time}</Text>
+            <View style={styles.alertRow}>
+              <View style={[styles.alertIcon, { backgroundColor: alert.iconWrap }]}>
+                <RemoteIcon uri={alert.icon} width={20} height={20} />
               </View>
-              <Text style={styles.alertDesc}>{alert.description}</Text>
+              <View style={styles.alertBody}>
+                <View style={styles.alertTop}>
+                  <Text style={styles.alertTitle}>{alert.title}</Text>
+                  <Text style={styles.alertTime}>{alert.time}</Text>
+                </View>
+                <Text style={styles.alertDesc} numberOfLines={2}>
+                  {alert.description}
+                </Text>
+              </View>
             </View>
           </View>
         ))}
@@ -146,25 +190,28 @@ const styles = StyleSheet.create({
   collectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   collectionTitle: { fontSize: 20, lineHeight: 30, fontWeight: "500", color: "#023f3c" },
   seeAll: { fontSize: 14, fontWeight: "500", color: "#023f3c", textDecorationLine: "underline" },
-  gridRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "flex-start" },
+  collectionScroll: { marginHorizontal: -4 },
+  collectionScrollContent: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
   watchCard: {
     borderRadius: 16,
-    backgroundColor: "#fff",
+    backgroundColor: "transparent",
     padding: 12,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 20,
-    elevation: 2,
   },
   watchImg: { width: 80, height: 78, marginBottom: 8 },
   watchTitle: { fontSize: 14, fontWeight: "500", color: "#023f3c", textAlign: "center" },
   watchMeta: { fontSize: 12, lineHeight: 18, color: "#7a7686", textAlign: "center" },
   addCard: {
-    minHeight: 122,
-    borderRadius: 16,
-    backgroundColor: "#f2ede7",
+    width: 120,
+    height: 123,
+    borderRadius: 15,
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
@@ -173,12 +220,25 @@ const styles = StyleSheet.create({
   addLabel: { fontSize: 14, fontWeight: "500", color: "#c79a4d" },
   feedHeaderRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   alertCard: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    minHeight: 96,
+    paddingTop: 16,
+    paddingRight: 16,
+    paddingBottom: 0,
+    paddingLeft: 20,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 16,
+    borderBottomRightRadius: 16,
+    borderBottomLeftRadius: 0,
+    borderLeftWidth: 4,
+    alignSelf: "center",
+  },
+  alertRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
-    padding: 16,
-    backgroundColor: "#f3f1ee",
-    borderRadius: 16,
+    width: "100%",
   },
   alertIcon: {
     width: 40,
@@ -187,9 +247,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  alertBody: { flex: 1, minWidth: 0 },
-  alertTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  alertTitle: { fontSize: 16, lineHeight: 24, fontWeight: "500", color: "#27212e" },
-  alertTime: { fontSize: 14, color: "#7a7686" },
-  alertDesc: { fontSize: 14, lineHeight: 24, color: "#7a7686", marginTop: 4, maxWidth: 220 },
+  alertBody: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "column",
+    alignItems: "flex-start",
+  },
+  alertTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", width: "100%", gap: 8 },
+  alertTitle: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: "500", color: "#27212e" },
+  alertTime: { fontSize: 14, color: "#7a7686", flexShrink: 0 },
+  alertDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#7a7686",
+    marginTop: 4,
+    width: "100%",
+  },
 });

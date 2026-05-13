@@ -1,9 +1,11 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { Platform } from "react-native";
 
 const isExpoGo =
   Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-if (!isExpoGo) {
+/** @rnmapbox/maps web bundle pulls mapbox-gl (heavy); map screens use a web placeholder instead. */
+if (!isExpoGo && Platform.OS !== "web") {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Mapbox = require("@rnmapbox/maps").default;

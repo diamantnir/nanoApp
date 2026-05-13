@@ -99,10 +99,9 @@ const mapboxService = {
    */
   async geocodeReverse(lon, lat, opts = {}) {
     const token = getToken();
-    const pathCoords = `${lon},${lat}`;
-    const url = new URL(
-      `${BASE}/geocoding/v5/mapbox.places/${encodeURIComponent(pathCoords)}.json`
-    );
+    // v5 path is literal {longitude},{latitude}.json — comma must not be %2C-encoded.
+    const pathCoords = `${Number(lon)},${Number(lat)}`;
+    const url = new URL(`${BASE}/geocoding/v5/mapbox.places/${pathCoords}.json`);
     url.searchParams.set("access_token", token);
     if (opts.language) url.searchParams.set("language", String(opts.language));
     if (opts.types) url.searchParams.set("types", String(opts.types));

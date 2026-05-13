@@ -2,7 +2,7 @@
   "expo": {
     "name": "nanoApp",
     "slug": "nanoapp",
-    "version": "1.0.0",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -14,7 +14,12 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nanoapp.app"
+      "bundleIdentifier": "com.nanoapp.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Nano needs photo library access to update your profile picture.",
+        "NSLocationWhenInUseUsageDescription": "Nano uses your location to center the travel map and show nearby area names."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -29,7 +34,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "@rnmapbox/maps"
+      "@rnmapbox/maps",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to center the travel map and show your area.",
+          "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to center the travel map and show your area."
+        }
+      ]
     ],
     "extra": {
       "eas": {

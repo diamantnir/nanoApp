@@ -1,7 +1,22 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    "jsx": "react-native"
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": [
+    "tempfiles/**",
+    "screens/login/index.tsx",
+    "screens/login/App.tsx",
+    "screens/login/components/**",
+    "screens/login/lib/**",
+    "screens/login/screens/**",
+    "screens/signup/index.tsx",
+    "screens/signup/App.tsx",
+    "screens/signup/components/**",
+    "screens/signup/lib/**",
+    "screens/signup/screens/**",
+    "popup/**"
+  ]
 }
