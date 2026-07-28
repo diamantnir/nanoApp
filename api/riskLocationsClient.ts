@@ -1,5 +1,32 @@
 import { API_BASE } from "../constants/apiConfig";
+import {
+  filterRiskCities,
+  neighborhoodWatchTheftRisk,
+  type MapFiltersState,
+} from "../lib/mapFilters";
 import type { MapMarker, MapMarkerDetailRow } from "../types/mapMarker";
+
+export type RiskNeighborhoodFilterData = {
+  watch_theft_risk?: number;
+  common_stolen_watches?: string[];
+  watch_theft_methods?: string[];
+  peak_hours?: string;
+  environment?: string[];
+  incident_volume?: number;
+  incident_volume_period?: string;
+};
+
+export type RiskNeighborhood = {
+  lat?: number;
+  lng?: number;
+  name?: string;
+  local_name?: string;
+  district?: string;
+  description?: string;
+  risk_level?: string;
+  crime_types?: string[];
+  filter_data?: RiskNeighborhoodFilterData;
+};
 
 /**
  * One city row from GET /api/risk-locations (public). Same lat/lng as
@@ -11,7 +38,7 @@ export type RiskCityRow = {
   country: string;
   city_lat: number;
   city_lng: number;
-  neighborhoods?: { lat?: number; lng?: number; name?: string }[];
+  neighborhoods?: RiskNeighborhood[];
 };
 type RiskLocationsResponse = {
   success: boolean;
@@ -57,6 +84,18 @@ export function findNearestRiskCity(
   return { city: best, distanceKm: bestD };
 }
 
+/** Average watch_theft_risk across neighborhoods (uses filter_data + fallbacks). */
+function computeCityRiskScore(city: RiskCityRow): number {
+  const nh = Array.isArray(city.neighborhoods) ? city.neighborhoods : [];
+  if (nh.length === 0) return 0;
+  const scores = nh.map(neighborhoodWatchTheftRisk);
+  return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+}
+
+function neighborhoodRiskScore(n: RiskNeighborhood): number {
+  return neighborhoodWatchTheftRisk(n);
+}
+
 function riskCityDetailRows(c: RiskCityRow): MapMarkerDetailRow[] {
   const rows: MapMarkerDetailRow[] = [
     { label: "Country", value: c.country || "—" },
@@ -89,22 +128,56 @@ function riskCityDetailRows(c: RiskCityRow): MapMarkerDetailRow[] {
   return rows;
 }
 
+/** Pin count after popup filters (one pin per neighborhood with coords, or city center). */
+export function countFilteredRiskMapMarkers(
+  cities: RiskCityRow[],
+  filters: MapFiltersState,
+): number {
+  return riskCitiesToMapMarkers(filterRiskCities(cities, filters)).length;
+}
+
 export function riskCitiesToMapMarkers(cities: RiskCityRow[]): MapMarker[] {
   const out: MapMarker[] = [];
   for (const c of cities) {
+    const nh = Array.isArray(c.neighborhoods) ? c.neighborhoods : [];
+    const withCoords = nh.filter(
+      (n) => Number.isFinite(Number(n.lng)) && Number.isFinite(Number(n.lat)),
+    );
+
+    if (withCoords.length > 0) {
+      for (const n of withCoords) {
+        const lng = Number(n.lng);
+        const lat = Number(n.lat);
+        if (Math.abs(lat) < 1e-8 && Math.abs(lng) < 1e-8) continue;
+        const name = n.name ? String(n.name) : c.city;
+        const id = `${c.city}::${c.country}::${name}`;
+        const slice: RiskCityRow = { ...c, neighborhoods: [n] };
+        out.push({
+          id,
+          label: name,
+          coordinate: [lng, lat],
+          subtitle: c.country,
+          kind: "risk-city",
+          riskScore: neighborhoodRiskScore(n),
+          details: riskCityDetailRows(slice),
+        });
+      }
+      continue;
+    }
+
     const lng = Number(c.city_lng);
     const lat = Number(c.city_lat);
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
     if (Math.abs(lat) < 1e-8 && Math.abs(lng) < 1e-8) continue;
-    const n = Array.isArray(c.neighborhoods) ? c.neighborhoods.length : 0;
     const id = `${c.city}::${c.country}`;
-    const label = n > 0 ? `${c.city} (${n})` : c.city;
+    const label = nh.length > 0 ? `${c.city} (${nh.length})` : c.city;
     out.push({
       id,
       label,
       coordinate: [lng, lat],
       subtitle: c.country,
       kind: "risk-city",
+      riskScore: computeCityRiskScore(c),
       details: riskCityDetailRows(c),
     });
   }

@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { RemoteIcon } from "../../../components/RemoteIcon";
 import { images } from "../../../constants/images";
+import { Fonts } from "../../../constants/typography";
 
 const ACCENT = "#c79a4d";
 
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
     width: "100%",
     gap: 8,
   },
-  label: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: "500", color: "#27212e" },
+  label: { flex: 1, fontSize: 16, lineHeight: 24, fontFamily: Fonts.titleMedium, color: "#27212e" },
   time: { fontSize: 14, color: "#7a7686", flexShrink: 0 },
   desc: {
     marginTop: 4,

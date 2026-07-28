@@ -1,5 +1,6 @@
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { MarketingPopup } from "../hooks/usePopup";
+import { Fonts } from "../constants/typography";
 
 type Props = {
   visible: boolean;
@@ -80,7 +81,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 20,
-    fontWeight: "700",
+    fontFamily: Fonts.titleBold,
     color: "#282931",
     textAlign: "center",
     marginBottom: 8,
@@ -93,5 +94,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 50,
   },
-  ctaText: { color: "#fff", fontWeight: "600", fontSize: 16 },
+  ctaText: { color: "#fff", fontFamily: Fonts.bodyMedium, fontSize: 16 },
 });

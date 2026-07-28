@@ -2,7 +2,6 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -11,9 +10,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CollectionSearchIcon } from "../../components/CollectionSearchField";
 import { webAsset } from "../../constants/webOrigin";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
+import { Fonts } from "../../constants/typography";
 import { useSignupFlow } from "./SignupFlowContext";
 import { SignupProgress } from "./SignupProgress";
 import type { SignupStackParamList } from "./signupNavigation";
@@ -98,7 +100,7 @@ export function SignupWatchScreen({ navigation }: Props) {
 
   const goNext = (ids: string[]) => {
     setWatchIds(ids);
-    navigation.navigate("SignupNano");
+    navigation.navigate("SignupPurchase");
   };
 
   return (
@@ -108,24 +110,19 @@ export function SignupWatchScreen({ navigation }: Props) {
           <Ionicons name="chevron-back" size={26} color="#201e1e" />
         </Pressable>
         <SignupProgress step={0} />
-        <View style={styles.spacer} />
+        <Pressable onPress={() => goNext([])} hitSlop={8} style={styles.skipBtn}>
+          <Text style={styles.skipTxt}>Skip</Text>
+        </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.titleRow}>
-          <View style={styles.titleBlock}>
-            <Text style={styles.title}>Add your first watch</Text>
-            <Text style={styles.sub}>
-              We&apos;ll personalize protection insights based on your collection
-            </Text>
-          </View>
-          <Pressable onPress={() => goNext([])} hitSlop={8}>
-            <Text style={styles.addLater}>Add later</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.title}>Add your first watch</Text>
+        <Text style={styles.sub}>
+          {"We'll personalize protection insights based on your collection"}
+        </Text>
 
         <View style={styles.searchWrap}>
-          <Ionicons name="search" size={18} color="#717182" style={styles.searchIcon} />
+          <CollectionSearchIcon />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -136,7 +133,7 @@ export function SignupWatchScreen({ navigation }: Props) {
         </View>
 
         {loading ? (
-          <ActivityIndicator style={styles.loader} color="#ba9156" />
+          <LoadingPassImage size="card" style={styles.loader} />
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : filtered.length === 0 ? (
@@ -167,7 +164,12 @@ export function SignupWatchScreen({ navigation }: Props) {
 
       <View style={styles.footer}>
         <Pressable
-          style={({ pressed }) => [styles.continue, pressed && { opacity: 0.92 }]}
+          style={({ pressed }) => [
+            styles.continue,
+            selectedIds.length === 0 && styles.continueOff,
+            pressed && selectedIds.length > 0 && { opacity: 0.92 },
+          ]}
+          disabled={selectedIds.length === 0}
           onPress={() => goNext(selectedIds)}
         >
           <Text style={styles.continueTxt}>Continue</Text>
@@ -178,51 +180,50 @@ export function SignupWatchScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#f8f8f8" },
+  safe: { flex: 1, backgroundColor: "#f6f6f6" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 4,
+    paddingBottom: 8,
   },
   backBtn: { width: 40, height: 40, justifyContent: "center" },
-  spacer: { width: 40 },
-  body: { paddingHorizontal: 20, paddingBottom: 100 },
-  titleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
-    marginBottom: 20,
-  },
-  titleBlock: { flex: 1, maxWidth: 240 },
+  skipBtn: { paddingHorizontal: 4 },
+  skipTxt: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: "#ba9156" },
+  body: { paddingHorizontal: 20, paddingBottom: 110, paddingTop: 12 },
   title: {
     fontSize: 30,
-    fontWeight: "400",
+    fontFamily: Fonts.title,
     color: "#201e1e",
     lineHeight: 32,
+    marginBottom: 8,
   },
-  sub: { marginTop: 12, fontSize: 14, color: "#717182", lineHeight: 21 },
-  addLater: { fontSize: 14, fontWeight: "500", color: "#ba9156", marginTop: 4 },
+  sub: {
+    fontSize: 14,
+    color: "#717182",
+    lineHeight: 21,
+    maxWidth: 286,
+    marginBottom: 24,
+  },
   searchWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fff",
+    gap: 8,
+    backgroundColor: "#fbfbfb",
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#1717170d",
+    borderColor: "#e8e5e5",
     paddingLeft: 14,
-    marginBottom: 20,
+    marginBottom: 24,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
-  searchIcon: { marginRight: 6 },
-  search: { flex: 1, height: 47, fontSize: 14, color: "#212121" },
+  search: { flex: 1, height: 45, fontSize: 14, color: "#212121" },
   loader: { marginTop: 32 },
   err: { color: "#c62828", marginTop: 16 },
   empty: { color: "#717182", marginTop: 16 },
@@ -234,13 +235,19 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "transparent",
     alignItems: "center",
+    backgroundColor: "#fff",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  cellOn: { borderColor: "#ba9156", backgroundColor: "#fff" },
+  cellOn: { borderColor: "#ba9156" },
   watchImg: { width: "100%", height: 100 },
   watchName: {
     marginTop: 8,
     fontSize: 11,
-    fontWeight: "500",
+    fontFamily: Fonts.bodyMedium,
     color: "#282931",
     textAlign: "center",
   },
@@ -257,9 +264,9 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: 20,
-    paddingBottom: 24,
+    paddingBottom: 28,
     paddingTop: 12,
-    backgroundColor: "#f8f8f8",
+    backgroundColor: "#f6f6f6",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#e0e0e0",
   },
@@ -269,6 +276,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#ba9156",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#ba9156",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  continueTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  continueOff: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
+  continueTxt: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
 });

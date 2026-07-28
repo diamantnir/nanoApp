@@ -1,9 +1,11 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Terms">;
 
@@ -51,7 +53,7 @@ export function TermsScreen({ navigation }: Props) {
         <View style={{ width: 48 }} />
       </View>
       {loading ? (
-        <ActivityIndicator style={{ marginTop: 24 }} />
+        <LoadingPassImage size="card" style={{ marginTop: 24 }} />
       ) : err ? (
         <Text style={styles.err}>{err}</Text>
       ) : (
@@ -74,7 +76,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#eee",
   },
   back: { fontSize: 16, color: "#282931" },
-  h1: { flex: 1, textAlign: "center", fontWeight: "700", fontSize: 16, color: "#282931" },
+  h1: { flex: 1, textAlign: "center", fontFamily: Fonts.titleBold, fontSize: 16, color: "#282931" },
   scroll: { padding: 16 },
   txt: { fontSize: 14, color: "#333", lineHeight: 22 },
   err: { color: "#c62828", textAlign: "center", marginTop: 24 },

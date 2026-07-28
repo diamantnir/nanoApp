@@ -1,34 +1,31 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { AppHeader } from "../../components/AppHeader";
 import { BottomNavBar } from "../../components/BottomNavBar";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { MarketingPopupModal } from "../../components/MarketingPopupModal";
 import { images } from "../../constants/images";
+import { Colors } from "../../constants/colors";
 import { usePopup } from "../../hooks/usePopup";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
+import { CollectionValueCard } from "./sections/CollectionValueCard";
 import { GroupSubsection } from "./sections/GroupSubsection";
-import { ContainerSubsection } from "./sections/ContainerSubsection";
-import { ContainerWrapperSubsection } from "./sections/ContainerWrapperSubsection";
-import { DivWrapperSubsection } from "./sections/DivWrapperSubsection";
-import { DivSubsection } from "./sections/DivSubsection";
-import { FrameWrapperSubsection } from "./sections/FrameWrapperSubsection";
+import { HighRiskLocationsSection } from "./sections/HighRiskLocationsSection";
 import type { HomeWatchCard } from "./sections/GroupSubsection";
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const heroWatchPhoto = require("../../assets/hero-watch-home.png");
 
 type Props = NativeStackScreenProps<RootStackParamList, "Home">;
 
 export function HomeScreen({ navigation }: Props) {
   const [userId, setUserId] = useState<string | undefined>();
-  const [welcome, setWelcome] = useState("Name");
   const [homeWatches, setHomeWatches] = useState<HomeWatchCard[]>([]);
   const [watchesLoading, setWatchesLoading] = useState(false);
+  // Incremented on every screen focus so watches always re-fetch when returning from SelectWatch
+  const [watchRefreshKey, setWatchRefreshKey] = useState(0);
   const { popup, showPopup, closePopup, checkUserPopup, isLoading } = usePopup(userId);
 
   const refreshUser = useCallback(async () => {
@@ -38,14 +35,12 @@ export function HomeScreen({ navigation }: Props) {
       return;
     }
     setUserId(id);
-    const d = await session.getUserDataJson();
-    if (d?.name) setWelcome(d.name);
-    else if (d?.firstName) setWelcome(d.firstName);
   }, [navigation]);
 
   useFocusEffect(
     useCallback(() => {
       void refreshUser();
+      setWatchRefreshKey((k) => k + 1);
     }, [refreshUser]),
   );
 
@@ -70,11 +65,15 @@ export function HomeScreen({ navigation }: Props) {
           return {
             _id: String(w._id),
             name: String(w.name ?? "Watch"),
-            meta: brand?.name ? `${brand.name} · Collection` : "Collection",
+            brand: brand?.name ?? "",
             image: thumb,
+            value: Number(w.value ?? 0),
+            features: w.features as string[] | undefined,
+            video: w.video as string | undefined,
+            year: typeof w.year === "number" ? w.year : undefined,
           };
         });
-        setHomeWatches(cards);
+        if (!cancelled) setHomeWatches(cards);
       } catch {
         if (!cancelled) setHomeWatches([]);
       } finally {
@@ -84,7 +83,8 @@ export function HomeScreen({ navigation }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, watchRefreshKey]);
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
@@ -94,47 +94,37 @@ export function HomeScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
         bounces
       >
-        <View style={styles.center}>
-          <View style={styles.cardShell}>
-            <View style={styles.body}>
-              <Text style={styles.welcome}>
-                <Text style={styles.welcomeLo}>Welcome </Text>
-                <Text style={styles.welcomeHi}>{welcome}</Text>
-              </Text>
-              <View style={styles.heroBlock}>
-                <GroupSubsection
-                  navigation={navigation}
-                  watches={homeWatches}
-                  watchesLoading={watchesLoading}
-                />
-                <View style={styles.heroWatch} pointerEvents="none">
-                  <Image source={heroWatchPhoto} style={styles.heroWatchImg} resizeMode="contain" />
-                </View>
-              </View>
-              <FrameWrapperSubsection />
-              <View style={styles.gap5}>
-                <ContainerSubsection />
-                <ContainerWrapperSubsection />
-                <DivWrapperSubsection />
-                <DivSubsection />
-              </View>
-              <View style={styles.navLinks}>
-                <Pressable onPress={() => navigation.navigate("MapDark")} style={styles.linkRow}>
-                  <Text style={styles.linkText}>Travel map (dark)</Text>
-                </Pressable>
-                <Pressable onPress={() => navigation.navigate("MapLight")} style={styles.linkRow}>
-                  <Text style={styles.linkText}>Travel map (light)</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
+        <View style={styles.sections}>
+          <CollectionValueCard
+            totalValue={homeWatches.reduce((s, w) => s + w.value, 0)}
+            topWatchImage={
+              homeWatches.length > 0
+                ? homeWatches.reduce((top, w) => (w.value > top.value ? w : top)).image
+                : null
+            }
+            loading={watchesLoading}
+            onPressValue={() => navigation.navigate("Value")}
+          />
+
+          <GroupSubsection
+            navigation={navigation}
+            watches={homeWatches}
+            watchesLoading={watchesLoading}
+            onWatchRemoved={(watchId) =>
+              setHomeWatches((prev) => prev.filter((w) => w._id !== watchId))
+            }
+          />
+
+          <HighRiskLocationsSection navigation={navigation} />
         </View>
       </ScrollView>
+
       <BottomNavBar active="home" />
       <MarketingPopupModal visible={showPopup && !!popup} popup={popup} onClose={closePopup} />
+
       {isLoading ? (
         <View style={styles.loadingOverlay}>
-          <Text style={styles.loadingTxt}>Loading…</Text>
+          <LoadingPassImage size="page" />
         </View>
       ) : null}
     </SafeAreaView>
@@ -142,53 +132,25 @@ export function HomeScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#fcfcfc" },
-  scroll: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120 },
-  center: { width: "100%", maxWidth: 393, alignSelf: "center" },
-  cardShell: {
+  root: {
+    flex: 1,
+    backgroundColor: Colors.appBackground,
+  },
+  scroll: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 120,
+  },
+  sections: {
+    maxWidth: 393,
+    alignSelf: "center",
     width: "100%",
-    overflow: "visible",
-    borderRadius: 28,
-    backgroundColor: "#fcfcfc",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 30,
-    elevation: 4,
+    gap: 24,
   },
-  body: { paddingHorizontal: 0, paddingTop: 12, paddingBottom: 24, gap: 20 },
-  welcome: { fontSize: 18, lineHeight: 24, color: "#3e3e3e", paddingHorizontal: 24 },
-  welcomeLo: { fontWeight: "400" },
-  welcomeHi: { fontWeight: "600" },
-  heroBlock: { position: "relative" },
-  heroWatch: {
-    position: "absolute",
-    right: 0,
-    top: -20,
-    zIndex: 10,
-    borderRadius: 15,
-    backgroundColor: "transparent",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 10,
-  },
-  heroWatchImg: {
-    width: 130,
-    height: 222,
-    borderRadius: 15,
-    backgroundColor: "transparent",
-  },
-  gap5: { gap: 20, paddingHorizontal: 24, width: "100%" },
-  navLinks: { paddingHorizontal: 24, paddingTop: 8, gap: 8 },
-  linkRow: { paddingVertical: 8 },
-  linkText: { fontSize: 14, color: "#023f3c", textDecorationLine: "underline" },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.2)",
+    backgroundColor: "rgba(255,255,255,0.92)",
     alignItems: "center",
     justifyContent: "center",
   },
-  loadingTxt: { color: "#fff", fontWeight: "600" },
 });

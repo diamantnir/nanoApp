@@ -13,6 +13,24 @@ export function buildCityRiskMapContext(
   riskCities: RiskCityRow[],
 ): CityRiskMapContextBuilt {
   if (marker.kind === "risk-city") {
+    const prefixMatch = marker.id.match(/^(.+)::(.+)::(.+)$/);
+    if (prefixMatch) {
+      const [, city, country, neighborhoodName] = prefixMatch;
+      const row = riskCities.find((c) => c.city === city && c.country === country) ?? null;
+      const nh = row?.neighborhoods?.find((n) => String(n.name) === neighborhoodName);
+      const riskCity =
+        row && nh
+          ? { ...row, neighborhoods: [nh] }
+          : row;
+      const [lng, lat] = marker.coordinate;
+      const nearest = findNearestRiskCity(lng, lat, riskCities);
+      return {
+        marker,
+        riskCity: riskCity ?? nearest?.city ?? null,
+        distanceKm: nearest != null ? nearest.distanceKm : null,
+      };
+    }
+
     const row =
       riskCities.find((c) => `${c.city}::${c.country}` === marker.id) ?? null;
     const [lng, lat] = marker.coordinate;

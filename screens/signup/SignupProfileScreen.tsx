@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
+import { Fonts } from "../../constants/typography";
 import { useSignupFlow } from "./SignupFlowContext";
 import { SignupProgress } from "./SignupProgress";
 import type { SignupStackParamList } from "./signupNavigation";
@@ -38,17 +39,13 @@ export function SignupProfileScreen({ navigation }: Props) {
       setErr("Enter a valid email");
       return;
     }
-    if (!purchaseOption) {
-      setErr("Select where you purchased");
-      return;
-    }
     setBusy(true);
     setErr("");
     try {
       const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.SEND_VERIFICATION_EMAIL), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: em, purchaseOption }),
+        body: JSON.stringify({ email: em, purchaseOption, purpose: "signup" }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -65,13 +62,15 @@ export function SignupProfileScreen({ navigation }: Props) {
     }
   };
 
+  const canContinue = fullName.trim().length > 0 && validateEmail(email.trim());
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.topBar}>
         <Pressable onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={26} color="#201e1e" />
         </Pressable>
-        <SignupProgress step={3} />
+        <SignupProgress step={2} />
         <View style={styles.spacer} />
       </View>
 
@@ -84,13 +83,13 @@ export function SignupProfileScreen({ navigation }: Props) {
             if (err) setErr("");
           }}
           placeholder="Full name"
-          placeholderTextColor="#999"
+          placeholderTextColor="#21212180"
           style={styles.input}
           accessibilityLabel="Full name"
         />
 
         <Text style={[styles.fieldLabel, styles.fieldGap]}>Your email address</Text>
-        <Text style={styles.hint}>We&apos;ll send you a verification code</Text>
+        <Text style={styles.hint}>{"We'll send you a verification code"}</Text>
         <TextInput
           value={email}
           onChangeText={(t) => {
@@ -98,7 +97,7 @@ export function SignupProfileScreen({ navigation }: Props) {
             if (err) setErr("");
           }}
           placeholder="name@example.com"
-          placeholderTextColor="#999"
+          placeholderTextColor="#21212180"
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -111,8 +110,8 @@ export function SignupProfileScreen({ navigation }: Props) {
 
       <View style={styles.footer}>
         <Pressable
-          style={[styles.continue, busy && styles.continueOff]}
-          disabled={busy}
+          style={[styles.continue, (!canContinue || busy) && styles.continueOff]}
+          disabled={!canContinue || busy}
           onPress={onContinue}
         >
           {busy ? (
@@ -137,24 +136,29 @@ const styles = StyleSheet.create({
   },
   backBtn: { width: 40, height: 40, justifyContent: "center" },
   spacer: { width: 40 },
-  body: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 },
+  body: { paddingHorizontal: 24, paddingTop: 28, paddingBottom: 120 },
   fieldLabel: {
-    fontSize: 38,
-    fontWeight: "400",
+    fontSize: 30,
+    fontFamily: Fonts.title,
     color: "#201e1e",
-    lineHeight: 40,
+    lineHeight: 34,
   },
   fieldGap: { marginTop: 32 },
-  hint: { marginTop: 8, fontSize: 14, color: "#717182", lineHeight: 21 },
+  hint: {
+    marginTop: 6,
+    fontSize: 14,
+    color: "#717182",
+    lineHeight: 21,
+  },
   input: {
     marginTop: 16,
-    height: 46,
-    borderRadius: 12,
+    height: 47,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#d4d4d4",
+    borderColor: "#16161626",
     backgroundColor: "#fff",
-    paddingHorizontal: 14,
-    fontSize: 14,
+    paddingHorizontal: 16,
+    fontSize: 16,
     color: "#212121",
   },
   err: { marginTop: 16, color: "#c62828", fontSize: 14 },
@@ -163,7 +167,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 28,
+    paddingTop: 12,
     backgroundColor: "#f8f8f8",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#e0e0e0",
@@ -174,7 +180,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#ba9156",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#ba9156",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  continueOff: { opacity: 0.7 },
-  continueTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  continueOff: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
+  continueTxt: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
 });

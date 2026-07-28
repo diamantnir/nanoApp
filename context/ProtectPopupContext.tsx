@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Fonts } from "../constants/typography";
 
 type Ctx = { showProtectPopup: () => void };
 
@@ -48,7 +49,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 320,
   },
-  title: { fontSize: 18, fontWeight: "700", color: "#282931", marginBottom: 8 },
+  title: { fontSize: 18, fontFamily: Fonts.titleBold, color: "#282931", marginBottom: 8 },
   body: { fontSize: 14, color: "#3e3e3e", marginBottom: 16 },
   btn: {
     alignSelf: "flex-end",
@@ -57,5 +58,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 24,
   },
-  btnText: { color: "#fff", fontWeight: "600" },
+  btnText: { color: "#fff", fontFamily: Fonts.bodyMedium },
 });

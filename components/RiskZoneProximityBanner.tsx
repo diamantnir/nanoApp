@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
+import { Fonts } from "../constants/typography";
 
 type Props = {
   visible: boolean;
@@ -47,23 +48,20 @@ const styles = StyleSheet.create({
   },
   statusLabel: {
     color: "#FFF",
-    fontFamily: "Roboto",
+    fontFamily: Fonts.bodyMedium,
     fontSize: 12,
-    fontWeight: "500",
     lineHeight: 16,
   },
   alertEmphasis: {
     color: "#E35A4F",
-    fontFamily: "Oswald",
+    fontFamily: Fonts.titleMedium,
     fontSize: 18,
-    fontWeight: "500",
     lineHeight: 27,
   },
   body: {
     color: "#FFF",
-    fontFamily: "Roboto",
+    fontFamily: Fonts.body,
     fontSize: 14,
-    fontWeight: "400",
     lineHeight: 20,
   },
 });

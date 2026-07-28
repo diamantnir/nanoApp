@@ -5,6 +5,7 @@ const K = {
   userData: "userData",
   selectedWatches: "selectedWatches",
   showVerificationPopup: "showVerificationPopup",
+  authToken: "authToken",
 } as const;
 
 export type StoredUserData = {
@@ -39,8 +40,23 @@ export async function setSession(userId: string, userData: StoredUserData): Prom
   ]);
 }
 
+export async function setAuthToken(token: string): Promise<void> {
+  await AsyncStorage.setItem(K.authToken, token);
+}
+
+export async function getAuthToken(): Promise<string | null> {
+  return AsyncStorage.getItem(K.authToken);
+}
+
+export async function authHeaders(): Promise<Record<string, string>> {
+  const token = await getAuthToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
 export async function clearSession(): Promise<void> {
-  await AsyncStorage.multiRemove([K.userId, K.userData, K.selectedWatches, K.showVerificationPopup]);
+  await AsyncStorage.multiRemove([K.userId, K.userData, K.selectedWatches, K.showVerificationPopup, K.authToken]);
 }
 
 export async function getSelectedWatchIds(): Promise<string[]> {

@@ -8,6 +8,7 @@ import { useProtectPopup } from "../../context/ProtectPopupContext";
 import { webAsset } from "../../constants/webOrigin";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Protect">;
 
@@ -54,7 +55,7 @@ export function ProtectScreen({ navigation }: Props) {
           </Pressable>
         </View>
       </ScrollView>
-      <BottomNavBar active="protect" />
+      <BottomNavBar active="home" />
     </SafeAreaView>
   );
 }
@@ -62,7 +63,7 @@ export function ProtectScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fcfcfc" },
   body: { padding: 16, paddingBottom: 120 },
-  tag: { fontSize: 16, color: "#3e3e3e", marginBottom: 16, fontWeight: "300" },
+  tag: { fontSize: 16, color: "#3e3e3e", marginBottom: 16, fontFamily: Fonts.bodyLight },
   cardDark: {
     backgroundColor: "#282931",
     borderRadius: 20,
@@ -71,7 +72,7 @@ const styles = StyleSheet.create({
   },
   sideImg: { width: "100%", height: 160, resizeMode: "cover" },
   cardInner: { padding: 16 },
-  cardTitle: { color: "#fff", fontWeight: "700", fontSize: 18, marginBottom: 8 },
+  cardTitle: { color: "#fff", fontFamily: Fonts.titleBold, fontSize: 18, marginBottom: 8 },
   cardTxt: { color: "rgba(255,255,255,0.9)", fontSize: 13, marginBottom: 12 },
   pill: {
     alignSelf: "flex-start",
@@ -80,13 +81,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 30,
   },
-  pillTxt: { color: "#282931", fontWeight: "600", fontSize: 12 },
+  pillTxt: { color: "#282931", fontFamily: Fonts.bodyMedium, fontSize: 12 },
   cardLight: {
     backgroundColor: "#f6f6f6",
     borderRadius: 20,
     padding: 16,
   },
-  cardTitleDark: { color: "#3e3e3e", fontWeight: "700", fontSize: 18, marginBottom: 8 },
+  cardTitleDark: { color: "#3e3e3e", fontFamily: Fonts.titleBold, fontSize: 18, marginBottom: 8 },
   cardTxtDark: { color: "#282931", fontSize: 13, marginBottom: 12 },
   pillDark: {
     alignSelf: "flex-start",
@@ -95,5 +96,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 30,
   },
-  pillTxtDark: { color: "#f6f6f6", fontWeight: "600", fontSize: 12 },
+  pillTxtDark: { color: "#f6f6f6", fontFamily: Fonts.bodyMedium, fontSize: 12 },
 });

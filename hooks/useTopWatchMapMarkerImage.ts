@@ -5,37 +5,63 @@ import { API_BASE } from "../constants/apiConfig";
 import * as session from "../lib/session";
 import { API_CONFIG, buildApiUrl } from "../lib/userApi";
 
-type WatchRow = {
-  value?: number;
-  images?: string[];
-  imageLinks?: string[];
-};
-
 function resolveWatchImageUrl(raw: string): string {
   const u = raw.trim();
   if (!u) return u;
-  if (u.startsWith("http://") || u.startsWith("https://")) return u;
+  if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("file:"))
+    return u;
   if (u.startsWith("/")) return `${API_BASE.replace(/\/$/, "")}${u}`;
   return u;
 }
 
+function firstImageFromList(arr: unknown): string | null {
+  if (!Array.isArray(arr)) return null;
+  for (const item of arr) {
+    if (typeof item === "string") {
+      const s = item.trim();
+      if (s.length > 0) return s;
+    }
+    if (item != null && typeof item === "object" && "url" in item) {
+      const u = (item as { url?: unknown }).url;
+      if (typeof u === "string") {
+        const s = u.trim();
+        if (s.length > 0) return s;
+      }
+    }
+  }
+  return null;
+}
+
 function pickTopWatchImageUri(rows: unknown[]): string | null {
-  const watches = rows.filter(
-    (r): r is WatchRow => r != null && typeof r === "object",
-  );
+  type Norm = { value: number; raw: string | null };
+  const watches: Norm[] = [];
+  for (const r of rows) {
+    if (r == null || typeof r !== "object") continue;
+    const rec = r as Record<string, unknown>;
+    const w =
+      rec.watch != null && typeof rec.watch === "object"
+        ? (rec.watch as Record<string, unknown>)
+        : rec;
+    const raw =
+      firstImageFromList(w.images) ??
+      firstImageFromList(w.imageLinks) ??
+      (typeof w.image === "string" && w.image.trim() ? w.image.trim() : null);
+    watches.push({
+      value: Number(w.value) || 0,
+      raw,
+    });
+  }
   if (watches.length === 0) return null;
-  watches.sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0));
-  const top = watches[0]!;
-  // Same resolution order as Home: local images[] then remote imageLinks[]
-  const img = top.images?.find((u) => typeof u === "string" && u.trim().length > 0);
-  const link = top.imageLinks?.find((u) => typeof u === "string" && u.trim().length > 0);
-  const raw = img?.trim() || link?.trim();
-  return raw ? resolveWatchImageUrl(raw) : null;
+  watches.sort((a, b) => b.value - a.value);
+  for (const watch of watches) {
+    if (watch.raw) return resolveWatchImageUrl(watch.raw);
+  }
+  return null;
 }
 
 /**
- * Image URI for the map “you are here” puck: most expensive watch in the user’s
- * collection (from GET /api/user-watches/user/:id). Falls back to marketing hero watch.
+ * Image URI for the map “you are here” puck: highest-value watch in the user’s
+ * collection that has an image (from GET /api/user-watches/user/:id). Falls back to hero watch.
  * Refreshes when the map screen gains focus.
  */
 export function useTopWatchMapMarkerImage(): string {

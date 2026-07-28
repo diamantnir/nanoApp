@@ -1,7 +1,6 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -10,12 +9,14 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RemoteIcon } from "../../components/RemoteIcon";
 import { webAsset } from "../../constants/webOrigin";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Purchase">;
 
@@ -64,7 +65,7 @@ export function PurchaseScreen({ navigation }: Props) {
       const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.SEND_VERIFICATION_EMAIL), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, purchaseOption: option }),
+        body: JSON.stringify({ email, purchaseOption: option, purpose: "signup" }),
       });
       const data = await res.json();
       if (data.success) {
@@ -267,7 +268,7 @@ export function PurchaseScreen({ navigation }: Props) {
             <View style={{ width: 48 }} />
           </View>
           {legalLoading ? (
-            <ActivityIndicator style={{ marginTop: 24 }} />
+            <LoadingPassImage size="card" style={{ marginTop: 24 }} />
           ) : (
             <ScrollView contentContainerStyle={{ padding: 16 }}>
               <Text style={styles.legalContent}>{legalHtml}</Text>
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
   },
   backTxt: { fontSize: 28, color: "#282931" },
   scroll: { padding: 20, paddingBottom: 48 },
-  h1: { fontSize: 22, fontWeight: "600", color: "#282931", marginBottom: 20 },
+  h1: { fontSize: 22, fontFamily: Fonts.titleSemiBold, color: "#282931", marginBottom: 20 },
   optRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 24 },
   opt: {
     width: "30%",
@@ -304,7 +305,7 @@ const styles = StyleSheet.create({
   optWide: { width: "100%" },
   optOn: { borderColor: "#282931" },
   optLbl: { fontSize: 10, textAlign: "center", marginTop: 4 },
-  section: { fontWeight: "600", marginBottom: 8, color: "#282931" },
+  section: { fontFamily: Fonts.bodyMedium, marginBottom: 8, color: "#282931" },
   input: {
     borderWidth: 1,
     borderColor: "#16161626",
@@ -326,11 +327,11 @@ const styles = StyleSheet.create({
   },
   checkboxOn: { backgroundColor: "#282931" },
   checkTxt: { flex: 1, fontSize: 12, color: "#71727a" },
-  link: { color: "#282931", textDecorationLine: "underline", fontWeight: "600" },
+  link: { color: "#282931", textDecorationLine: "underline", fontFamily: Fonts.bodyMedium },
   err: { color: "#c62828", fontSize: 12, textAlign: "center", marginBottom: 8 },
   btn: { backgroundColor: "#ece9e9", borderRadius: 50, paddingVertical: 14, alignItems: "center", marginTop: 8 },
   btnOff: { opacity: 0.5 },
-  btnTxt: { fontWeight: "600", color: "#282931", fontSize: 16 },
+  btnTxt: { fontFamily: Fonts.bodyMedium, color: "#282931", fontSize: 16 },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",
@@ -338,7 +339,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalCard: { backgroundColor: "#fff", borderRadius: 16, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 8, color: "#282931" },
+  modalTitle: { fontSize: 18, fontFamily: Fonts.titleBold, marginBottom: 8, color: "#282931" },
   modalBody: { fontSize: 14, color: "#3e3e3e", marginBottom: 12 },
   legalHead: {
     flexDirection: "row",
@@ -348,6 +349,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#eee",
   },
-  legalTitle: { fontSize: 16, fontWeight: "600", flex: 1, textAlign: "center" },
+  legalTitle: { fontSize: 16, fontFamily: Fonts.titleSemiBold, flex: 1, textAlign: "center" },
   legalContent: { fontSize: 14, color: "#333", lineHeight: 22 },
 });

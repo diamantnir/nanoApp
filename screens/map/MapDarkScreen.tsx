@@ -1,68 +1,127 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import Svg, { G, Path, Defs, ClipPath, Rect } from "react-native-svg";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
+  Animated,
   Image,
-  KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
-  Share,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  geocodeBestForwardCenter,
-  geocodeBestForwardLabel,
+  GEOCODE_PLACE_LABEL_TYPES,
   geocodeFirstFeatureLabel,
-  getGeocodeForward,
+  geocodeShortPlaceLabel,
   getGeocodeReverse,
 } from "../../api/mapboxClient";
 import { buildCityRiskMapContext } from "../../lib/buildCityRiskMapContext";
 import {
-  CityRiskPopupModal,
+  CityRiskPopupModalNew,
   type CityRiskMapContext,
-} from "../../components/CityRiskPopupModal";
+} from "../../components/CityRiskPopupModalNew";
 import {
   LondonMapboxMap,
   type LondonMapboxMapHandle,
 } from "../../components/LondonMapboxMap";
 import { RemoteIcon } from "../../components/RemoteIcon";
-import { RiskZoneProximityBanner } from "../../components/RiskZoneProximityBanner";
+import { NavMenuIcon } from "../../components/NavMenuIcon";
+import { MAIN_NAV_MENU } from "../../constants/navIcons";
+import { BottomNavBar } from "../../components/BottomNavBar";
+import { TheftZoneEnteredBanner } from "../../components/TheftZoneEnteredBanner";
+import { TravelModeAlertPopupModal } from "../../components/TravelModeAlertPopupModal";
 import { DARK_MAP_MARKERS, LONDON_CENTER } from "../../constants/londonMapMarkers";
 import { images } from "../../constants/images";
 import { useDeviceLocation } from "../../hooks/useDeviceLocation";
 import { useRiskCityMarkers } from "../../hooks/useRiskCityMarkers";
+import type { RiskCityRow } from "../../api/riskLocationsClient";
+import { riskCitiesToMapMarkers } from "../../api/riskLocationsClient";
+import { MapFiltersPopupModal } from "../../components/MapFiltersPopupModal";
+import {
+  buildLocationOptions,
+  cityWatchTheftRiskScore,
+  DEFAULT_MAP_FILTERS,
+  filterRiskCities,
+  type MapFiltersState,
+} from "../../lib/mapFilters";
+import { haversineMeters } from "../../lib/haversineMeters";
 import { useTopWatchMapMarkerImage } from "../../hooks/useTopWatchMapMarkerImage";
 import type { MapMarker } from "../../types/mapMarker";
 import * as session from "../../lib/session";
-import { isUserInRiskZone } from "../../lib/mapRiskProximity";
+import { getTravelMode, setTravelMode } from "../../lib/travelMode";
+import { getNearestRiskPin, getNearestRiskZoneLabel, isUserInRiskZone, type RiskZoneLevel } from "../../lib/mapRiskProximity";
+import {
+  ensureRiskZoneNotificationPermissions,
+  notifyRiskZoneEntry,
+  notifyRiskZoneExit,
+} from "../../lib/riskZoneNotifications";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "MapDark">;
 
-const navLeft = [
-  { label: "Home", icon: images.navIconHome3, w: 24, h: 24, active: false as const, big: false as const },
-  { label: "Value", icon: images.container5, w: 23, h: 23, active: false, big: false },
-  {
-    label: "",
-    icon: images.container3,
-    w: 54,
-    h: 70,
-    active: true,
-    big: true,
-  },
-  { label: "Watchs", icon: images.icon6, w: 23, h: 22, active: false, big: false },
-  { label: "Profile", icon: images.icon2, w: 23, h: 23, active: false, big: false },
-];
+type RiskFilter = "High Risk" | "Medium Risk" | "Low Risk";
+
+function cityAvgRisk(city: RiskCityRow): number {
+  return cityWatchTheftRiskScore(city);
+}
+
+function cityRiskTier(score: number): RiskFilter {
+  if (score > 60) return "High Risk";
+  if (score >= 40) return "Medium Risk";
+  return "Low Risk";
+}
+
+function trendFromScore(score: number): string {
+  if (score > 70) return "Rising";
+  if (score >= 40) return "Stable";
+  return "Declining";
+}
+
+function riskTierColors(tier: RiskFilter) {
+  if (tier === "High Risk")
+    return { dot: "#ef4444", badge: "rgba(239,68,68,0.12)", border: "rgba(239,68,68,0.30)", text: "#ef4444" };
+  if (tier === "Medium Risk")
+    return { dot: "#ba9156", badge: "rgba(186,145,86,0.12)", border: "rgba(186,145,86,0.30)", text: "#ba9156" };
+  return { dot: "#fff", badge: "rgba(255,255,255,0.10)", border: "rgba(255,255,255,0.25)", text: "#fff" };
+}
+
+const GOLD = "#BA9156";
+
+function FilterIcon() {
+  return (
+    <Svg width={12.996} height={12.996} viewBox="0 0 13 13" fill="none">
+      <Defs>
+        <ClipPath id="clip_filter_icon">
+          <Rect width={12.9959} height={12.9959} fill="#fff" />
+        </ClipPath>
+      </Defs>
+      <G clipPath="url(#clip_filter_icon)">
+        <Path d="M11.3715 2.16602H7.58105" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M5.41498 2.16602H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M11.3715 6.49805H6.49805" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M4.33199 6.49805H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M11.3715 10.8298H8.66406" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M6.49797 10.8298H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M7.58105 1.08301V3.24899" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M4.33203 5.41504V7.58102" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M8.66406 9.74683V11.9128" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+      </G>
+    </Svg>
+  );
+}
+
 
 export function MapDarkScreen({ navigation }: Props) {
   const mapRef = useRef<LondonMapboxMapHandle>(null);
@@ -83,24 +142,319 @@ export function MapDarkScreen({ navigation }: Props) {
   );
 
   const { coordinate, status, message: locMessage } = useDeviceLocation();
-  const { markers: riskMarkers, cities: riskCities, error: riskErr, loaded: riskLoaded } =
-    useRiskCityMarkers();
+  const { cities: riskCities, error: riskErr, loaded: riskLoaded } = useRiskCityMarkers();
   const userMarkerImageUri = useTopWatchMapMarkerImage();
-  const mapCenter: [number, number] = coordinate ?? LONDON_CENTER;
+  /** Sample-only: overrides GPS so the puck sits inside a risk zone. */
+  const [simulatedUserCoord, setSimulatedUserCoord] = useState<[number, number] | null>(null);
+  const mapCenter = useMemo((): [number, number] => {
+    if (simulatedUserCoord) return simulatedUserCoord;
+    if (coordinate) return coordinate;
+    return LONDON_CENTER;
+  }, [simulatedUserCoord, coordinate]);
+  /** Used for risk-zone proximity — never the London fallback alone. */
+  const proximityCoord = simulatedUserCoord ?? (status === "granted" ? coordinate : null);
   /** Search / “go to place” overrides camera until user taps Navigate. */
   const [mapFocus, setMapFocus] = useState<[number, number] | null>(null);
-  const mapCameraCenter = useMemo((): [number, number] => mapFocus ?? mapCenter, [mapFocus, mapCenter]);
+  const mapCameraCenter = useMemo((): [number, number] => {
+    if (mapFocus) return mapFocus;
+    return mapCenter;
+  }, [mapFocus, mapCenter]);
+  const userLng = mapCenter[0];
+  const userLat = mapCenter[1];
 
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchBusy, setSearchBusy] = useState(false);
+  const { height: SCREEN_H } = useWindowDimensions();
+  const SHEET_H = SCREEN_H * 0.82;
+  // SNAP_EXPANDED: leave ~60px of map above the sheet so the handle is always reachable
+  const SNAP_EXPANDED = 60;
+  // SNAP_MID: show half the mapArea
+  const SNAP_MID = SHEET_H * 0.50;
+  // SNAP_COLLAPSED: 60px of sheet visible above tab bar (clears the lifted center circle)
+  const SNAP_COLLAPSED = SHEET_H - 60;
+
+  /** Keep user puck + label in the visible map band above the default mid sheet + tab bar. */
+  const mapCameraPaddingBottom = useMemo(() => {
+    const TAB_BAR_H = 88;
+    const visibleSheet = SHEET_H - SNAP_MID;
+    return TAB_BAR_H + visibleSheet + 36;
+  }, [SHEET_H, SNAP_MID]);
+
+  const sheetAnim = useRef(new Animated.Value(SNAP_MID)).current;
+
+  // Refs that the PanResponder reads without stale-closure issues
+  const dragStartY = useRef(SNAP_MID);
+  const currentSheetY = useRef(SNAP_MID);          // tracks live animated value
+  const currentSnapRef = useRef<"collapsed" | "mid" | "expanded">("mid");
+  const snapExpandedRef = useRef(SNAP_EXPANDED);
+  const snapMidRef = useRef(SNAP_MID);
+  const snapCollapsedRef = useRef(SNAP_COLLAPSED);
+
+  // Keep snap-point refs in sync with dimension changes
+  useEffect(() => {
+    snapExpandedRef.current = SNAP_EXPANDED;
+    snapMidRef.current = SNAP_MID;
+    snapCollapsedRef.current = SNAP_COLLAPSED;
+  }, [SNAP_EXPANDED, SNAP_MID, SNAP_COLLAPSED]);
+
+  // Mirror every animated frame into currentSheetY so PanResponder
+  // always grabs from the correct visual position (even mid-spring).
+  useEffect(() => {
+    const id = sheetAnim.addListener(({ value }) => {
+      currentSheetY.current = value;
+    });
+    return () => sheetAnim.removeListener(id);
+  }, [sheetAnim]);
+
+  const [sheetSnap, setSheetSnap] = useState<"collapsed" | "mid" | "expanded">("mid");
+  const [locationFilter, setLocationFilter] = useState<RiskFilter>("High Risk");
+  const [mapFilters, setMapFilters] = useState<MapFiltersState>(DEFAULT_MAP_FILTERS);
+
+  const applyMapFilters = useCallback((patch: Partial<MapFiltersState>) => {
+    setMapFilters((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const resetMapFilters = useCallback(() => {
+    setMapFilters(DEFAULT_MAP_FILTERS);
+  }, []);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const filteredRiskCities = useMemo(
+    () => filterRiskCities(riskCities, mapFilters),
+    [riskCities, mapFilters],
+  );
+
+  const mapVisibleRiskCities = useMemo(
+    () =>
+      filteredRiskCities.filter(
+        (c) => cityRiskTier(cityAvgRisk(c)) === locationFilter,
+      ),
+    [filteredRiskCities, locationFilter],
+  );
+
+  const filteredRiskMarkers = useMemo(
+    () => riskCitiesToMapMarkers(mapVisibleRiskCities),
+    [mapVisibleRiskCities],
+  );
+
+  const filterMatchCount = useMemo(
+    () => filteredRiskMarkers.length,
+    [filteredRiskMarkers],
+  );
+
+  const filterLocationOptions = useMemo(
+    () => buildLocationOptions(riskCities),
+    [riskCities],
+  );
+
+  const animateSheet = useCallback(
+    (snap: "collapsed" | "mid" | "expanded") => {
+      const toValue = snap === "collapsed" ? SNAP_COLLAPSED : snap === "mid" ? SNAP_MID : SNAP_EXPANDED;
+      currentSheetY.current = toValue;
+      currentSnapRef.current = snap;
+      setSheetSnap(snap);
+      Animated.spring(sheetAnim, { toValue, useNativeDriver: true, stiffness: 220, damping: 26 }).start();
+    },
+    [SNAP_COLLAPSED, SNAP_MID, SNAP_EXPANDED, sheetAnim],
+  );
+
+  // Draggable bottom-sheet — Waze / Google Maps style
+  const sheetPanResponder = useRef(
+    PanResponder.create({
+      // Capture immediately on the handle; let children handle taps elsewhere
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+
+      onPanResponderGrant: () => {
+        // Grab current visual position (works even mid-spring)
+        const startY = currentSheetY.current;
+        dragStartY.current = startY;
+        sheetAnim.stopAnimation();
+        sheetAnim.setOffset(startY);
+        sheetAnim.setValue(0);
+      },
+
+      onPanResponderMove: (_, { dy }) => {
+        const clamped = Math.max(
+          snapExpandedRef.current,
+          Math.min(snapCollapsedRef.current, dragStartY.current + dy),
+        );
+        sheetAnim.setValue(clamped - dragStartY.current);
+      },
+
+      onPanResponderRelease: (_, { dy, vy }) => {
+        sheetAnim.flattenOffset();
+        const clampedY = Math.max(
+          snapExpandedRef.current,
+          Math.min(snapCollapsedRef.current, dragStartY.current + dy),
+        );
+
+        // Tap on handle (barely moved) → cycle snaps: collapsed→mid→expanded→mid
+        if (Math.abs(dy) < 8 && Math.abs(vy) < 0.3) {
+          const cur = currentSnapRef.current;
+          const next: "mid" | "expanded" =
+            cur === "mid" ? "expanded" : "mid";
+          const toValue =
+            next === "expanded" ? snapExpandedRef.current : snapMidRef.current;
+          currentSheetY.current = toValue;
+          currentSnapRef.current = next;
+          setSheetSnap(next);
+          Animated.spring(sheetAnim, { toValue, useNativeDriver: true, stiffness: 220, damping: 26 }).start();
+          return;
+        }
+
+        // Flick velocity → jump two positions
+        let snap: "collapsed" | "mid" | "expanded";
+        if (vy > 0.5) {
+          snap = clampedY < snapMidRef.current ? "mid" : "collapsed";
+        } else if (vy < -0.5) {
+          snap = clampedY > snapMidRef.current ? "mid" : "expanded";
+        } else {
+          // Snap to nearest position
+          const SE = snapExpandedRef.current;
+          const SM = snapMidRef.current;
+          const SC = snapCollapsedRef.current;
+          const dists: { snap: "collapsed" | "mid" | "expanded"; d: number }[] = [
+            { snap: "collapsed", d: Math.abs(clampedY - SC) },
+            { snap: "mid", d: Math.abs(clampedY - SM) },
+            { snap: "expanded", d: Math.abs(clampedY - SE) },
+          ];
+          snap = dists.sort((a, b) => a.d - b.d)[0].snap;
+        }
+
+        const toValue =
+          snap === "collapsed"
+            ? snapCollapsedRef.current
+            : snap === "mid"
+              ? snapMidRef.current
+              : snapExpandedRef.current;
+        currentSheetY.current = toValue;
+        currentSnapRef.current = snap;
+        setSheetSnap(snap);
+        Animated.spring(sheetAnim, { toValue, useNativeDriver: true, stiffness: 220, damping: 26 }).start();
+      },
+
+      onPanResponderTerminate: () => {
+        sheetAnim.flattenOffset();
+      },
+    }),
+  ).current;
+
+  // Second pan responder for the content area (travel card, search bar,
+  // locations header, filter tabs). Does NOT steal taps from children
+  // (Switch, Pressable) — only captures a clear vertical drag gesture.
+  const contentPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, { dy }) => Math.abs(dy) > 8,
+
+      onPanResponderGrant: () => {
+        const startY = currentSheetY.current;
+        dragStartY.current = startY;
+        sheetAnim.stopAnimation();
+        sheetAnim.setOffset(startY);
+        sheetAnim.setValue(0);
+      },
+
+      onPanResponderMove: (_, { dy }) => {
+        const clamped = Math.max(
+          snapExpandedRef.current,
+          Math.min(snapCollapsedRef.current, dragStartY.current + dy),
+        );
+        sheetAnim.setValue(clamped - dragStartY.current);
+      },
+
+      onPanResponderRelease: (_, { dy, vy }) => {
+        sheetAnim.flattenOffset();
+        const clampedY = Math.max(
+          snapExpandedRef.current,
+          Math.min(snapCollapsedRef.current, dragStartY.current + dy),
+        );
+        let snap: "collapsed" | "mid" | "expanded";
+        if (vy > 0.5) {
+          snap = clampedY < snapMidRef.current ? "mid" : "collapsed";
+        } else if (vy < -0.5) {
+          snap = clampedY > snapMidRef.current ? "mid" : "expanded";
+        } else {
+          const dists: { snap: "collapsed" | "mid" | "expanded"; d: number }[] = [
+            { snap: "collapsed", d: Math.abs(clampedY - snapCollapsedRef.current) },
+            { snap: "mid",       d: Math.abs(clampedY - snapMidRef.current) },
+            { snap: "expanded",  d: Math.abs(clampedY - snapExpandedRef.current) },
+          ];
+          snap = dists.sort((a, b) => a.d - b.d)[0].snap;
+        }
+        const toValue =
+          snap === "collapsed"
+            ? snapCollapsedRef.current
+            : snap === "mid"
+              ? snapMidRef.current
+              : snapExpandedRef.current;
+        currentSheetY.current = toValue;
+        currentSnapRef.current = snap;
+        setSheetSnap(snap);
+        Animated.spring(sheetAnim, { toValue, useNativeDriver: true, stiffness: 220, damping: 26 }).start();
+      },
+
+      onPanResponderTerminate: () => {
+        sheetAnim.flattenOffset();
+      },
+    }),
+  ).current;
+
+  // Real backend data sorted by distance from user (nearest first), then by score
+  const sheetCities = useMemo(
+    () =>
+      filteredRiskCities
+        .map((c) => {
+          const score = cityAvgRisk(c);
+          const distM = coordinate
+            ? haversineMeters(coordinate[0], coordinate[1], Number(c.city_lng), Number(c.city_lat))
+            : Infinity;
+          return { ...c, score, tier: cityRiskTier(score), distM };
+        })
+        .filter((c) => c.tier === locationFilter)
+        .sort((a, b) => a.distM - b.distM),
+    [filteredRiskCities, locationFilter, coordinate],
+  );
+
+  const [listSearchQuery, setListSearchQuery] = useState("");
+
+  const visibleSheetCities = useMemo(() => {
+    const q = listSearchQuery.trim().toLowerCase();
+    if (!q) return sheetCities;
+    return sheetCities.filter((city) => {
+      const parts = [
+        city.city,
+        city.country,
+        `${city.city}, ${city.country}`,
+        ...(city.neighborhoods ?? []).map((n) => n.name ?? ""),
+      ];
+      return parts.some((part) => part.toLowerCase().includes(q));
+    });
+  }, [sheetCities, listSearchQuery]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cityRiskContext, setCityRiskContext] = useState<CityRiskMapContext | null>(null);
   const [geocodePinLabel, setGeocodePinLabel] = useState<string | null>(null);
   const [geocodePinQuery, setGeocodePinQuery] = useState<string | null>(null);
   const fallbackMarkers = coordinate ? [] : DARK_MAP_MARKERS;
-  const [travelOn, setTravelOn] = useState(true);
-  const markers = travelOn ? riskMarkers : fallbackMarkers;
+  const [travelOn, setTravelOnState] = useState(false);
+  const [travelAlertMode, setTravelAlertMode] = useState<"on" | "off" | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void getTravelMode().then(setTravelOnState);
+    }, []),
+  );
+
+  const setTravelOn = useCallback((on: boolean) => {
+    setTravelOnState(on);
+    void setTravelMode(on);
+    setTravelAlertMode(on ? "on" : "off");
+    if (!on) setSimulatedUserCoord(null);
+  }, []);
+
+  const markers = useMemo(() => {
+    if (riskLoaded) return filteredRiskMarkers;
+    return fallbackMarkers;
+  }, [riskLoaded, filteredRiskMarkers, fallbackMarkers]);
   const defaultZoom = useMemo(() => (coordinate ? 15 : 13), [coordinate]);
   const [zoomLevel, setZoomLevel] = useState(defaultZoom);
 
@@ -110,6 +464,7 @@ export function MapDarkScreen({ navigation }: Props) {
 
   /** Clears search focus so the map uses GPS (or London fallback); reverse geocode runs for those coords. */
   const recenterOnUserLocation = () => {
+    setSimulatedUserCoord(null);
     setMapFocus(null);
     setGeocodePinLabel(null);
     setGeocodePinQuery(null);
@@ -118,7 +473,40 @@ export function MapDarkScreen({ navigation }: Props) {
     mapRef.current?.flyToCenter(target, defaultZoom);
   };
 
+  const simulateEnterFirstRiskZone = useCallback(() => {
+    if (simulatedUserCoord) {
+      setSimulatedUserCoord(null);
+      setMapFocus(null);
+      const target = coordinate ?? LONDON_CENTER;
+      mapRef.current?.flyToCenter(target, defaultZoom);
+      return;
+    }
+
+    // Use the same pin coordinates the proximity check uses (halo center).
+    const firstPin = markers.find(
+      (m) => m.kind === "risk-city" || m.kind === "london-demo",
+    );
+    if (!firstPin) return;
+    const target = firstPin.coordinate;
+    if (!Number.isFinite(target[0]) || !Number.isFinite(target[1])) return;
+
+    // Enable Travel Mode quietly (no Travel Mode popup) so the real proximity
+    // check can surface the theft-zone banner once the puck is inside the halo.
+    if (!travelOn) {
+      setTravelOnState(true);
+      void setTravelMode(true);
+    }
+
+    setSimulatedUserCoord(target);
+    setMapFocus(target);
+    setZoomLevel(15.5);
+    setGeocodePinLabel(null);
+    setGeocodePinQuery(null);
+    mapRef.current?.flyToCenter(target, 15.5);
+  }, [simulatedUserCoord, markers, coordinate, defaultZoom, travelOn]);
+
   const [mapAreaLabel, setMapAreaLabel] = useState<string | null>(null);
+  const [userPlaceLabel, setUserPlaceLabel] = useState<string | null>(null);
   const [apiErr, setApiErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,9 +516,10 @@ export function MapDarkScreen({ navigation }: Props) {
       return;
     }
     let cancelled = false;
-    const [lon, lat] = mapCameraCenter;
+    const lon = mapCameraCenter[0];
+    const lat = mapCameraCenter[1];
     (async () => {
-      const r = await getGeocodeReverse(lon, lat);
+      const r = await getGeocodeReverse(lon, lat, "en");
       if (cancelled) return;
       const label = geocodeFirstFeatureLabel(r.data);
       if (r.success && label) {
@@ -150,46 +539,65 @@ export function MapDarkScreen({ navigation }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [status, mapCameraCenter, locMessage]);
+  }, [status, mapCameraCenter[0], mapCameraCenter[1], locMessage]);
 
-  const riskStripErr = travelOn && riskLoaded ? riskErr : null;
+  /** Resolve a short city/place name for the under-puck label from the user's actual position. */
+  useEffect(() => {
+    let cancelled = false;
+    if (!Number.isFinite(userLng) || !Number.isFinite(userLat)) {
+      setUserPlaceLabel(null);
+      return;
+    }
+
+    (async () => {
+      // Prefer place/locality; if empty (common), fall back to unfiltered reverse geocode.
+      let label: string | null = null;
+      const placeFirst = await getGeocodeReverse(userLng, userLat, "en", GEOCODE_PLACE_LABEL_TYPES);
+      if (cancelled) return;
+      if (placeFirst.success) {
+        label = geocodeShortPlaceLabel(placeFirst.data);
+      }
+      if (!label) {
+        const any = await getGeocodeReverse(userLng, userLat, "en");
+        if (cancelled) return;
+        if (any.success) {
+          label = geocodeShortPlaceLabel(any.data) || geocodeFirstFeatureLabel(any.data);
+          // "Rothschild Boulevard, Tel Aviv, Israel" → prefer a city-ish segment when possible
+          if (label && label.includes(",")) {
+            const parts = label.split(",").map((p) => p.trim()).filter(Boolean);
+            label = parts.length >= 2 ? parts[parts.length - 2]! : parts[0]!;
+          }
+        }
+      }
+      if (!cancelled) setUserPlaceLabel(label);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userLng, userLat]);
+
+  const stripPlaceFallback = useMemo(() => {
+    if (!mapAreaLabel) return null;
+    const head = mapAreaLabel.split(" · ")[0]?.trim() ?? "";
+    if (!head) return null;
+    if (!head.includes(",")) return head;
+    const parts = head.split(",").map((p) => p.trim()).filter(Boolean);
+    return parts.length >= 2 ? parts[parts.length - 2]! : parts[0]!;
+  }, [mapAreaLabel]);
+  const resolvedUserLocationLabel = userPlaceLabel?.trim() || stripPlaceFallback;
+
+  const riskStripErr = riskLoaded ? riskErr : null;
   const stripErr = apiErr || riskStripErr;
   const stripText =
     stripErr ||
     mapAreaLabel ||
     (status === "loading"
       ? "Getting your location…"
-      : travelOn && !riskLoaded
+      : !riskLoaded
         ? "Loading risk map…"
         : null) ||
     "Connecting to map API…";
-
-  const submitSearch = async () => {
-    const q = searchQuery.trim();
-    if (!q) return;
-    setSearchBusy(true);
-    try {
-      const res = await getGeocodeForward(q);
-      if (!res.success) {
-        Alert.alert("Search", res.message ?? "Could not search");
-        return;
-      }
-      const pt = geocodeBestForwardCenter(res.data, q);
-      if (!pt) {
-        Alert.alert("Search", "No matching place found.");
-        return;
-      }
-      const title = geocodeBestForwardLabel(res.data, q) ?? q;
-      setMapFocus(pt);
-      setGeocodePinLabel(title);
-      setGeocodePinQuery(q);
-      setZoomLevel(15.5);
-      setSearchOpen(false);
-      setSearchQuery("");
-    } finally {
-      setSearchBusy(false);
-    }
-  };
 
   const mapMarkers = useMemo((): MapMarker[] => {
     const list = [...markers];
@@ -219,31 +627,84 @@ export function MapDarkScreen({ navigation }: Props) {
 
   const onCityRiskPinPress = useCallback(
     (marker: MapMarker) => {
-      setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
+      setCityRiskContext(buildCityRiskMapContext(marker, filteredRiskCities));
     },
-    [riskCities],
+    [filteredRiskCities],
   );
 
   const riskZoneNearby = useMemo(
-    () =>
-      isUserInRiskZone(
-        status === "granted" ? coordinate : null,
-        mapMarkers,
-      ),
-    [status, coordinate, mapMarkers],
+    () => isUserInRiskZone(proximityCoord, mapMarkers),
+    [proximityCoord, mapMarkers],
   );
+
+  const nearestRiskPin = useMemo(
+    () => getNearestRiskPin(proximityCoord, mapMarkers),
+    [proximityCoord, mapMarkers],
+  );
+
+  const showTheftZoneAlert = travelOn && riskZoneNearby;
+
+  const theftZoneLabel = useMemo((): "HIGH RISK" | "MEDIUM RISK" | "LOW RISK" => {
+    return getNearestRiskZoneLabel(proximityCoord, mapMarkers) ?? "HIGH RISK";
+  }, [proximityCoord, mapMarkers]);
+
+  const userRiskZoneName = useMemo(() => {
+    if (!showTheftZoneAlert) return null;
+    return nearestRiskPin?.label ?? null;
+  }, [showTheftZoneAlert, nearestRiskPin]);
+
+  /** Hide the catalog pin you're standing in — its name is on the user puck instead. */
+  const displayMapMarkers = useMemo(() => {
+    if (!userRiskZoneName || !nearestRiskPin) return mapMarkers;
+    return mapMarkers.filter((m) => m.id !== nearestRiskPin.id);
+  }, [mapMarkers, userRiskZoneName, nearestRiskPin]);
+
+  const riskZoneTrackingReadyRef = useRef(false);
+  const wasInRiskZoneRef = useRef(false);
+  const lastRiskLevelRef = useRef<RiskZoneLevel>("HIGH RISK");
+
+  useFocusEffect(
+    useCallback(() => {
+      void ensureRiskZoneNotificationPermissions();
+    }, []),
+  );
+
+  useEffect(() => {
+    if (!riskLoaded || !proximityCoord) return;
+
+    const inZone = riskZoneNearby;
+    const level = getNearestRiskZoneLabel(proximityCoord, mapMarkers);
+
+    if (!riskZoneTrackingReadyRef.current) {
+      riskZoneTrackingReadyRef.current = true;
+      wasInRiskZoneRef.current = inZone;
+      if (inZone && level) lastRiskLevelRef.current = level;
+      return;
+    }
+
+    if (inZone && !wasInRiskZoneRef.current) {
+      const entryLevel = level ?? "HIGH RISK";
+      lastRiskLevelRef.current = entryLevel;
+      void notifyRiskZoneEntry(entryLevel);
+    } else if (!inZone && wasInRiskZoneRef.current) {
+      void notifyRiskZoneExit(lastRiskLevelRef.current);
+    }
+
+    wasInRiskZoneRef.current = inZone;
+    if (inZone && level) lastRiskLevelRef.current = level;
+  }, [riskLoaded, proximityCoord, riskZoneNearby, mapMarkers]);
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <Pressable
-            onPress={() => navigation.navigate("Home")}
+            onPress={() => setMenuOpen(true)}
             style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
             hitSlop={8}
-            accessibilityLabel="Back to home"
+            accessibilityLabel="Open menu"
           >
-            <RemoteIcon uri={images.menu} width={24} height={24} />
+            <Ionicons name="menu" size={28} color="#fff" />
           </Pressable>
           <Image
             source={{ uri: images.logoMapDark }}
@@ -259,25 +720,23 @@ export function MapDarkScreen({ navigation }: Props) {
           )}
         </View>
         <View style={styles.headerHairline} />
-        <View style={styles.apiStrip}>
-          <Text style={stripErr ? styles.apiErrText : styles.apiOkText} numberOfLines={1}>
-            {stripText}
-          </Text>
-        </View>
+     
       </View>
 
       <View style={styles.mapArea}>
         <LondonMapboxMap
           ref={mapRef}
           variant="dark"
-          markers={mapMarkers}
+          markers={displayMapMarkers}
           center={mapCameraCenter}
           userMarkerCoordinate={mapCenter}
-          userInRiskZone={riskZoneNearby}
-          height={590}
+          userInRiskZone={showTheftZoneAlert}
+          userRiskZoneName={userRiskZoneName}
+          userLocationLabel={resolvedUserLocationLabel}
           zoomLevel={zoomLevel}
           showUserMarker
           userMarkerImageUri={userMarkerImageUri}
+          cameraPaddingBottom={mapCameraPaddingBottom}
           onCityRiskPinPress={onCityRiskPinPress}
         />
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -287,218 +746,317 @@ export function MapDarkScreen({ navigation }: Props) {
             style={StyleSheet.absoluteFill}
           />
         </View>
-        <View style={styles.travelPill} pointerEvents="box-none">
-          <View style={styles.travelPillCard}>
-            <View style={styles.travelRow}>
-              <RemoteIcon uri={images.container4} width={34} height={33} />
-              <View style={styles.travelTextCol}>
-                <Text style={styles.travelTitle}>
+        <TheftZoneEnteredBanner
+          visible={showTheftZoneAlert}
+          riskLabel={theftZoneLabel}
+          onPress={() => setFiltersOpen(true)}
+        />
+        {/* Tap map → collapse sheet to tiny peek (any non-collapsed state) */}
+        {sheetSnap !== "collapsed" && (
+          <Pressable
+            style={[StyleSheet.absoluteFill, { zIndex: 4 }]}
+            onPress={() => animateSheet("collapsed")}
+          />
+        )}
+
+        {/* ── Bottom sheet ── */}
+        <Animated.View
+          style={[styles.sheet, { height: SHEET_H, transform: [{ translateY: sheetAnim }] }]}
+        >
+          {/* Drag handle — drag to resize, tap to cycle */}
+          <View {...sheetPanResponder.panHandlers} style={styles.sheetHandleArea}>
+            <View style={styles.sheetHandle} />
+          </View>
+
+          {/* Content area — draggable just like the handle, taps still work */}
+          <View {...contentPanResponder.panHandlers}>
+            <Pressable
+              style={[
+                styles.simulateZoneBtn,
+                simulatedUserCoord != null && styles.simulateZoneBtnActive,
+              ]}
+              onPress={simulateEnterFirstRiskZone}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={
+                simulatedUserCoord
+                  ? "Exit simulated risk zone"
+                  : "Simulate entering first risk zone"
+              }
+            >
+              <Ionicons
+                name={simulatedUserCoord ? "locate" : "navigate-circle-outline"}
+                size={14}
+                color={simulatedUserCoord ? "#EF4444" : GOLD}
+              />
+              <Text
+                style={[
+                  styles.simulateZoneBtnText,
+                  simulatedUserCoord != null && styles.simulateZoneBtnTextActive,
+                ]}
+              >
+                {simulatedUserCoord ? "Exit simulated zone" : "Simulate zone entry"}
+              </Text>
+            </Pressable>
+
+            {/* Travel mode row */}
+            <View style={styles.sheetTravelCard}>
+              <View style={styles.sheetTravelInfo}>
+                <Text style={styles.sheetTravelTitle}>
                   Travel Mode {travelOn ? "On" : "Off"}
                 </Text>
+                <Text style={styles.sheetTravelSub}>Reminders and awareness tools.</Text>
               </View>
-              <View style={styles.switchWrap}>
-                <Switch
-                  value={travelOn}
-                  onValueChange={setTravelOn}
-                  trackColor={{ false: "#555", true: "#ba9156" }}
-                  thumbColor="#f5efea"
+              <Switch
+                value={travelOn}
+                onValueChange={setTravelOn}
+                trackColor={{ false: "#3f3f3f", true: "#ba9156" }}
+                thumbColor="#f5efea"
+              />
+            </View>
+
+            {/* Filter the nearby list */}
+            <View style={styles.sheetSearch}>
+              <Ionicons name="search" size={16} color="#BA9156" />
+              <TextInput
+                value={listSearchQuery}
+                onChangeText={setListSearchQuery}
+                placeholder="Filter locations near you"
+                placeholderTextColor="rgba(249,249,249,0.35)"
+                style={styles.sheetSearchInput}
+                autoCapitalize="words"
+                autoCorrect={false}
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+              />
+            </View>
+
+            {/* Locations Near You */}
+            <View style={styles.sheetLocHeader}>
+              <Text style={styles.sheetLocTitle}>Locations Near You</Text>
+              <View style={styles.sheetLocActions}>
+                <Pressable
+                  style={styles.sheetFilterBtn}
+                  onPress={() => setFiltersOpen(true)}
+                  hitSlop={8}
+                >
+                  <FilterIcon />
+                  <Text style={styles.sheetFilterBtnText}>Filter</Text>
+                </Pressable>
+                <Pressable onPress={recenterOnUserLocation} hitSlop={8}>
+                  <Ionicons name="navigate" size={16} color={GOLD} />
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Filter tabs */}
+            <View style={styles.sheetFilterRow}>
+              {(["High Risk", "Medium Risk", "Low Risk"] as RiskFilter[]).map((f) => {
+                const active = locationFilter === f;
+                const c = riskTierColors(f);
+                return (
+                  <Pressable
+                    key={f}
+                    onPress={() => setLocationFilter(f)}
+                    style={[
+                      styles.sheetFilterTab,
+                      { borderColor: c.border },
+                      active && { backgroundColor: c.badge },
+                    ]}
+                  >
+                    <Text style={[styles.sheetFilterTabText, { color: active ? c.text : "rgba(255,255,255,0.55)" }]}>
+                      {f}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* City list — only scrollable when sheet is fully open */}
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetScrollContent}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={sheetSnap === "expanded"}
+          >
+            {visibleSheetCities.length === 0 && (
+              <Text style={styles.sheetEmptyText}>
+                {listSearchQuery.trim()
+                  ? "No high-risk locations found"
+                  : `No ${locationFilter} locations found.`}
+              </Text>
+            )}
+            {visibleSheetCities.map((city) => {
+              const c = riskTierColors(city.tier);
+              const trend = trendFromScore(city.score);
+              return (
+                <Pressable
+                  key={`${city.city}::${city.country}`}
+                  style={styles.sheetCityRow}
+                  onPress={() => {
+                    const marker =
+                      mapMarkers.find((m) =>
+                        m.id.startsWith(`${city.city}::${city.country}`),
+                      ) ??
+                      mapMarkers.find((m) => m.id === `${city.city}::${city.country}`);
+                    if (marker) {
+                      setCityRiskContext(buildCityRiskMapContext(marker, filteredRiskCities));
+                      mapRef.current?.flyToCenter([city.city_lng, city.city_lat], 13);
+                    }
+                  }}
+                >
+                  {/* Score bubble */}
+                  <View style={[styles.sheetScoreBubble, { borderColor: c.dot }]}>
+                    <Text style={styles.sheetScoreText}>{city.score}</Text>
+                  </View>
+                  {/* Name + badge */}
+                  <View style={styles.sheetCityInfo}>
+                    <Text style={styles.sheetCityName} numberOfLines={1}>
+                      {city.city}, {city.country}
+                    </Text>
+                    <View style={styles.sheetCityMeta}>
+                      <View style={[styles.sheetRiskBadge, { backgroundColor: c.badge, borderColor: c.border }]}>
+                        <Text style={[styles.sheetRiskBadgeText, { color: c.text }]}>{city.tier.toUpperCase()}</Text>
+                      </View>
+                      <Text style={styles.sheetTrendText}>{trend}</Text>
+                      {city.distM !== Infinity && (
+                        <Text style={styles.sheetTrendText}>
+                          · {city.distM >= 1000 ? `${(city.distM / 1000).toFixed(1)} km` : `${Math.round(city.distM)} m`}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#a1a1a1" />
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Animated.View>
+
+        {/* ── Locate-me button: floats 16px above the sheet regardless of snap state ── */}
+        <Animated.View
+          style={[
+            styles.locateBtnWrap,
+            {
+              // translateY tracks the sheet: negative = move up with the sheet
+              transform: [{ translateY: Animated.subtract(sheetAnim, SNAP_COLLAPSED) }],
+            },
+          ]}
+          pointerEvents="box-none"
+        >
+          <Pressable
+            onPress={recenterOnUserLocation}
+            style={({ pressed }) => [styles.locateBtn, pressed && { opacity: 0.75 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Re-center map to my location"
+          >
+            <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
+              <Defs>
+                <ClipPath id="locClip">
+                  <Rect width="19.9913" height="19.9913" />
+                </ClipPath>
+              </Defs>
+              <G clipPath="url(#locClip)">
+                <Path
+                  d="M9.99572 18.3254C14.5961 18.3254 18.3254 14.5961 18.3254 9.99572C18.3254 5.39535 14.5961 1.66602 9.99572 1.66602C5.39535 1.66602 1.66602 5.39535 1.66602 9.99572C1.66602 14.5961 5.39535 18.3254 9.99572 18.3254Z"
+                  stroke="white" strokeWidth="1.66594" strokeLinecap="round" strokeLinejoin="round"
                 />
-              </View>
-            </View>
-            <RiskZoneProximityBanner visible={riskZoneNearby} />
-          </View>
-        </View>
-        <View style={styles.mapFabWrap} pointerEvents="box-none">
-          <View style={styles.mapFabPanel}>
-            <View style={styles.mapFabColumn}>
-              <Pressable
-                accessibilityLabel="Search place"
-                onPress={() => setSearchOpen(true)}
-                style={({ pressed }) => [
-                  styles.mapFabCircle,
-                  pressed && styles.mapFabCirclePressed,
-                ]}
-              >
-                <Ionicons name="search" size={18} color="#fff" />
-              </Pressable>
-              <Pressable
-                accessibilityLabel="Follow your location"
-                onPress={recenterOnUserLocation}
-                style={({ pressed }) => [
-                  styles.mapFabCircle,
-                  pressed && styles.mapFabCirclePressed,
-                ]}
-              >
-                <Ionicons name="navigate" size={18} color="#fff" />
-              </Pressable>
-              <Pressable
-                accessibilityLabel="Map filters"
-                onPress={() => {
-                  recenterOnUserLocation();
-                  setFiltersOpen(true);
-                }}
-                style={({ pressed }) => [
-                  styles.mapFabCircle,
-                  pressed && styles.mapFabCirclePressed,
-                ]}
-              >
-                <MaterialCommunityIcons name="tune-vertical" size={18} color="#fff" />
-              </Pressable>
-              <Pressable
-                accessibilityLabel="Share this map view"
-                onPress={async () => {
-                  const [lng, lat] = mapCameraCenter;
-                  const label = mapAreaLabel || "Nano map";
-                  try {
-                    await Share.share({
-                      message: `${label}\n${lat.toFixed(5)}, ${lng.toFixed(5)}\n`,
-                    });
-                  } catch {
-                    /* user dismissed */
-                  }
-                }}
-                style={({ pressed }) => [
-                  styles.mapFabCircle,
-                  pressed && styles.mapFabCirclePressed,
-                ]}
-              >
-                <Ionicons name="share-outline" size={18} color="#fff" />
-              </Pressable>
-            </View>
-          </View>
+                <Path d="M18.3255 9.99561H14.9937" stroke="white" strokeWidth="1.66594" strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M4.9979 9.99561H1.66602" stroke="white" strokeWidth="1.66594" strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M9.99561 4.9979V1.66602" stroke="white" strokeWidth="1.66594" strokeLinecap="round" strokeLinejoin="round" />
+                <Path d="M9.99561 18.3253V14.9934" stroke="white" strokeWidth="1.66594" strokeLinecap="round" strokeLinejoin="round" />
+              </G>
+            </Svg>
+          </Pressable>
+        </Animated.View>
+
+        {/* ── Dark nav bar sits inside mapArea so it beats the sheet's zIndex ── */}
+        <View style={styles.navBarWrap}>
+          <BottomNavBar active="map" dark />
         </View>
       </View>
 
-      <CityRiskPopupModal
+      <CityRiskPopupModalNew
         visible={cityRiskContext != null}
         context={cityRiskContext}
         onClose={() => setCityRiskContext(null)}
       />
 
+      <TravelModeAlertPopupModal
+        visible={travelAlertMode != null}
+        mode={travelAlertMode ?? "off"}
+        onClose={() => setTravelAlertMode(null)}
+      />
+
+      {/* ── Side menu ── */}
       <Modal
-        visible={searchOpen}
+        visible={menuOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setSearchOpen(false)}
+        onRequestClose={() => setMenuOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.modalRoot}
-        >
-          <Pressable style={styles.modalDim} onPress={() => setSearchOpen(false)} />
-          <View style={styles.searchCard}>
-            <Text style={styles.modalTitle}>Search map</Text>
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="City, address, place…"
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              style={styles.searchInput}
-              autoCapitalize="words"
-              returnKeyType="search"
-              onSubmitEditing={() => {
-                void submitSearch();
-              }}
-            />
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setSearchOpen(false)}
-                style={({ pressed }) => [styles.modalBtnGhost, pressed && { opacity: 0.75 }]}
-              >
-                <Text style={styles.modalBtnGhostTxt}>Cancel</Text>
+        <View style={styles.menuRoot}>
+          <Pressable style={styles.menuDim} onPress={() => setMenuOpen(false)} />
+          <View style={styles.menuPanel}>
+            <View style={styles.menuHeader}>
+              <Pressable onPress={() => setMenuOpen(false)} hitSlop={12}>
+                <Ionicons name="close" size={24} color="rgba(255,255,255,0.7)" />
               </Pressable>
+            </View>
+
+            {MAIN_NAV_MENU.map(({ label, tab, screen }) => (
               <Pressable
+                key={label}
+                style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
                 onPress={() => {
-                  void submitSearch();
+                  setMenuOpen(false);
+                  navigation.navigate(screen as any);
                 }}
-                style={({ pressed }) => [
-                  styles.modalBtnPrimary,
-                  searchBusy && styles.modalBtnDisabled,
-                  pressed && !searchBusy && { opacity: 0.9 },
-                ]}
-                disabled={searchBusy}
               >
-                {searchBusy ? (
-                  <ActivityIndicator color="#1c1c1c" />
-                ) : (
-                  <Text style={styles.modalBtnPrimaryTxt}>Go</Text>
-                )}
+                <NavMenuIcon
+                  tab={tab}
+                  size={22}
+                  color={tab === "map" ? undefined : "#fff"}
+                />
+                <Text style={styles.menuItemTxt}>{label}</Text>
               </Pressable>
-            </View>
+            ))}
+
+            <View style={styles.menuDivider} />
+
+            {(
+              [
+                { label: "Privacy Policy",    icon: "shield-checkmark-outline" as const, screen: "Privacy" },
+                { label: "Terms & Conditions", icon: "document-text-outline" as const,   screen: "Terms"   },
+              ] as const
+            ).map(({ label, icon, screen }) => (
+              <Pressable
+                key={label}
+                style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  navigation.navigate(screen as any);
+                }}
+              >
+                <Ionicons name={icon} size={20} color="rgba(255,255,255,0.45)" />
+                <Text style={styles.menuItemSubTxt}>{label}</Text>
+              </Pressable>
+            ))}
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
-      <Modal
+      <MapFiltersPopupModal
         visible={filtersOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFiltersOpen(false)}
-      >
-        <View style={styles.modalRoot}>
-          <Pressable style={styles.modalDim} onPress={() => setFiltersOpen(false)} />
-          <View style={styles.filterCard}>
-            <Text style={styles.modalTitle}>Map options</Text>
-            <View style={styles.filterRow}>
-              <Text style={styles.filterLabel}>Travel mode (risk pins)</Text>
-              <Switch
-                value={travelOn}
-                onValueChange={setTravelOn}
-                trackColor={{ false: "#555", true: "#ba9156" }}
-                thumbColor="#f5efea"
-              />
-            </View>
-            <Pressable
-              onPress={() => {
-                recenterOnUserLocation();
-                setFiltersOpen(false);
-                navigation.navigate("MapLight");
-              }}
-              style={({ pressed }) => [styles.filterLink, pressed && { opacity: 0.85 }]}
-            >
-              <Text style={styles.filterLinkTxt}>Light basemap</Text>
-              <Ionicons name="chevron-forward" size={18} color="#ba9156" />
-            </Pressable>
-            <Pressable
-              onPress={() => setFiltersOpen(false)}
-              style={({ pressed }) => [styles.modalBtnPrimaryWide, pressed && { opacity: 0.92 }]}
-            >
-              <Text style={styles.modalBtnPrimaryTxt}>Done</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+        filters={mapFilters}
+        locationOptions={filterLocationOptions}
+        matchCount={filterMatchCount}
+        onChange={applyMapFilters}
+        onReset={resetMapFilters}
+        onClose={() => setFiltersOpen(false)}
+      />
 
-      <View style={styles.tabBar}>
-        <View style={styles.tabRow}>
-          {navLeft.map((item, index) => (
-            <Pressable
-              key={index}
-              onPress={() => {
-                if (item.label === "Home") navigation.navigate("Home");
-                if (item.label === "Value") navigation.navigate("Value");
-                if (item.label === "Watchs") navigation.navigate("Tutorials");
-                if (item.label === "Profile") navigation.navigate("Profile");
-                if (item.big) navigation.navigate("MapLight");
-              }}
-              style={({ pressed }) => [
-                item.big ? { paddingTop: 0 } : styles.tabItem,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              {item.big ? (
-                <RemoteIcon uri={item.icon} width={item.w} height={item.h} />
-              ) : (
-                <>
-                  <RemoteIcon uri={item.icon} width={item.w} height={item.h} />
-                  <Text style={styles.tabLabel}>{item.label}</Text>
-                </>
-              )}
-            </Pressable>
-          ))}
-        </View>
-        <View style={styles.homeIndicator} />
-      </View>
     </SafeAreaView>
   );
 }
@@ -520,36 +1078,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  headerAvatarPhTxt: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  headerAvatarPhTxt: { color: "#fff", fontFamily: Fonts.titleBold, fontSize: 16 },
   headerHairline: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.2)" },
   apiStrip: { paddingHorizontal: 16, paddingBottom: 6, paddingTop: 4 },
   apiOkText: { color: "rgba(255,255,255,0.55)", fontSize: 11 },
   apiErrText: { color: "#ff9e9e", fontSize: 11 },
-  mapArea: { height: 590, width: "100%", position: "relative", backgroundColor: "#1c1c1c" },
-  travelPill: {
+  mapArea: { flex: 1, width: "100%", position: "relative", backgroundColor: "#1c1c1c" },
+  navBarWrap: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20 },
+  // Animated wrapper anchored at the collapsed-state position; translateY tracks the sheet
+  locateBtnWrap: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingTop: 14,
-    alignItems: "center",
-    zIndex: 2,
+    bottom: 164, // 88 (sheet base) + 60 (handle peek) + 16 (margin)
+    left: 16,
+    zIndex: 15,
   },
-  travelPillCard: {
-    width: 303,
-    minHeight: 48,
-    borderRadius: 20,
+  locateBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 9999,
+    backgroundColor: "#023F3C",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-    backgroundColor: "rgba(2, 63, 60, 0.8)",
-    paddingHorizontal: 11,
-    paddingTop: 6,
-    paddingBottom: 10,
+    borderColor: "rgba(230, 230, 230, 0.30)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 8,
   },
-  travelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  travelTextCol: { flex: 1, marginLeft: 16, justifyContent: "center" },
-  travelTitle: { fontSize: 18, fontWeight: "500", color: "#fff" },
-  switchWrap: { transform: [{ scale: 0.9 }] },
   mapFabWrap: {
     position: "absolute",
     bottom: 92,
@@ -610,7 +1167,7 @@ const styles = StyleSheet.create({
     padding: 18,
     marginHorizontal: 8,
   },
-  modalTitle: { color: "#fff", fontSize: 18, fontWeight: "600", marginBottom: 12 },
+  modalTitle: { color: "#fff", fontSize: 18, fontFamily: Fonts.titleSemiBold, marginBottom: 12 },
   searchInput: {
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.2)",
@@ -640,7 +1197,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   modalBtnDisabled: { opacity: 0.55 },
-  modalBtnPrimaryTxt: { color: "#1c1c1c", fontSize: 16, fontWeight: "600" },
+  modalBtnPrimaryTxt: { color: "#1c1c1c", fontSize: 16, fontFamily: Fonts.bodyMedium },
   filterRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -659,33 +1216,263 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   filterLinkTxt: { color: "#fff", fontSize: 15 },
-  tabBar: {
+
+  /* ── Bottom sheet ── */
+  sheet: {
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 0,
-    height: 88,
-    backgroundColor: "#1c1c1c",
+    bottom: 88, // sits above the tab bar
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: "#141517",
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.15)",
-    zIndex: 20,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    zIndex: 10,
+    overflow: "hidden",
   },
-  tabRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 12,
+  sheetHandleArea: {
+    alignItems: "center",
+    paddingVertical: 12,
   },
-  tabItem: { alignItems: "center", width: 48, paddingTop: 6, gap: 4 },
-  tabLabel: { color: "rgba(255,255,255,0.7)", fontSize: 13, lineHeight: 16.5 },
-  homeIndicator: {
-    position: "absolute",
-    left: 100,
-    top: 75,
-    width: 135,
+  sheetHandle: {
+    width: 48,
     height: 5,
     borderRadius: 3,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    backgroundColor: "rgba(255,255,255,0.20)",
+  },
+  sheetTravelCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  simulateZoneBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 6,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(186,145,86,0.35)",
+    backgroundColor: "rgba(186,145,86,0.08)",
+  },
+  simulateZoneBtnActive: {
+    borderColor: "rgba(239,68,68,0.45)",
+    backgroundColor: "rgba(239,68,68,0.12)",
+  },
+  simulateZoneBtnText: {
+    color: GOLD,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  simulateZoneBtnTextActive: {
+    color: "#EF4444",
+  },
+  sheetTravelInfo: { flex: 1, marginRight: 12 },
+  sheetTravelTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontFamily: Fonts.titleMedium,
+    lineHeight: 27,
+    letterSpacing: -0.44,
+  },
+  sheetTravelSub: {
+    color: "#8f8f8f",
+    fontSize: 13,
+    lineHeight: 21,
+    letterSpacing: -0.08,
+  },
+  sheetSearch: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  sheetSearchInput: {
+    flex: 1,
+    color: "#f9f9f9",
+    fontSize: 15,
+    padding: 0,
+  },
+  sheetLocHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: 16,
+    marginBottom: 10,
+  },
+  sheetLocTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontFamily: Fonts.titleMedium,
+    letterSpacing: -0.44,
+  },
+  sheetLocActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  sheetFilterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  sheetFilterBtnText: {
+    color: GOLD,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
+    lineHeight: 19.5,
+    letterSpacing: -0.076,
+  },
+  sheetFilterRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
+  sheetFilterTab: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 7,
+    borderRadius: 9999,
+    borderWidth: 1,
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  sheetFilterTabText: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    letterSpacing: 0.2,
+  },
+  sheetScroll: { flex: 1 },
+  sheetScrollContent: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+  sheetEmptyText: {
+    color: "rgba(255,255,255,0.4)",
+    fontSize: 14,
+    textAlign: "center",
+    marginTop: 24,
+  },
+  sheetCityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 9999,
+    borderWidth: 1.2,
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  sheetScoreBubble: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  sheetScoreText: {
+    color: "#fff",
+    fontSize: 18,
+    fontFamily: Fonts.titleBold,
+    lineHeight: 27,
+  },
+  sheetCityInfo: { flex: 1, minWidth: 0 },
+  sheetCityName: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: Fonts.titleMedium,
+    lineHeight: 20,
+    marginBottom: 4,
+  },
+  sheetCityMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sheetRiskBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  sheetRiskBadgeText: {
+    fontSize: 10,
+    fontFamily: Fonts.titleBold,
+    letterSpacing: 0.5,
+    lineHeight: 15,
+  },
+  sheetTrendText: {
+    color: "#a1a1a1",
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+  },
+
+  /* ── Side menu ── */
+  menuRoot: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  menuDim: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  menuPanel: {
+    width: "72%",
+    height: "100%",
+    backgroundColor: "#141517",
+    borderRightWidth: 1,
+    borderRightColor: "rgba(255,255,255,0.08)",
+    paddingTop: 56,
+    paddingHorizontal: 24,
+    paddingBottom: 40,
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+  },
+  menuHeader: {
+    alignItems: "flex-end",
+    marginBottom: 32,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    paddingVertical: 14,
+  },
+  menuItemTxt: {
+    color: "#fff",
+    fontSize: 18,
+    fontFamily: Fonts.titleMedium,
+    letterSpacing: 0.3,
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    marginVertical: 16,
+  },
+  menuItemSubTxt: {
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 14,
+    fontFamily: Fonts.body,
   },
 });

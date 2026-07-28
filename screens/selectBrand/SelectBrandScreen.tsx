@@ -1,19 +1,21 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CollectionSearchField } from "../../components/CollectionSearchField";
 import { webAsset } from "../../constants/webOrigin";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Brand = { _id: string; name: string; imageUrl: string };
 
@@ -71,33 +73,38 @@ export function SelectBrandScreen({ navigation }: Props) {
         <Text style={styles.title}>
           Select The Brand You{"\n"}Want To Renew
         </Text>
-        <View style={styles.searchWrap}>
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search for a brand..."
-            placeholderTextColor="#999"
-            style={styles.search}
-          />
-        </View>
+        <CollectionSearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search for a brand..."
+          style={styles.searchField}
+        />
         <View style={styles.dividerThin} />
         {loading ? (
-          <ActivityIndicator style={{ marginTop: 24 }} />
+          <LoadingPassImage size="card" style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : filtered.length === 0 ? (
           <Text style={styles.empty}>No brands found</Text>
         ) : (
           <View style={styles.grid}>
-            {filtered.map((b) => (
-              <Pressable
-                key={b._id}
-                onPress={() => toggle(b._id)}
-                style={[styles.cell, selected.includes(b._id) && styles.cellOn]}
-              >
-                <Image source={{ uri: b.imageUrl }} style={styles.brandImg} resizeMode="contain" />
-              </Pressable>
-            ))}
+            {filtered.map((b) => {
+              const isSelected = selected.includes(b._id);
+              return (
+                <Pressable
+                  key={b._id}
+                  onPress={() => toggle(b._id)}
+                  style={[styles.cell, isSelected && styles.cellOn]}
+                >
+                  {isSelected && (
+                    <Pressable style={styles.removeBtn} onPress={() => toggle(b._id)} hitSlop={8}>
+                      <Ionicons name="close" size={12} color="#fff" />
+                    </Pressable>
+                  )}
+                  <Image source={{ uri: b.imageUrl }} style={styles.brandImg} resizeMode="contain" />
+                </Pressable>
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -129,17 +136,8 @@ const styles = StyleSheet.create({
   logo: { width: 186, height: 30 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: "#ddd", marginTop: 8 },
   body: { padding: 24, paddingBottom: 100 },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: "600", color: "#282931", marginBottom: 24 },
-  searchWrap: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  search: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 15 },
+  title: { fontSize: 28, fontFamily: Fonts.titleSemiBold, color: "#023F3C", marginBottom: 24 },
+  searchField: { marginBottom: 0 },
   dividerThin: { height: StyleSheet.hairlineWidth, backgroundColor: "#e0e0e0", marginVertical: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   cell: {
@@ -154,6 +152,18 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   cellOn: { borderColor: "#282931", borderWidth: 2 },
+  removeBtn: {
+    position: "absolute",
+    top: 4,
+    left: 4,
+    zIndex: 10,
+    backgroundColor: "#282931",
+    borderRadius: 10,
+    width: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   brandImg: { width: 48, height: 48 },
   err: { color: "#c62828", textAlign: "center", marginTop: 16 },
   empty: { color: "#3e3e3e", textAlign: "center", marginTop: 16 },
@@ -166,12 +176,26 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8f8f8",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#e0e0e0",
-  },
-  continue: {
-    backgroundColor: "#ece9e9",
-    borderRadius: 50,
-    paddingVertical: 14,
     alignItems: "center",
   },
-  continueTxt: { fontSize: 16, fontWeight: "600", color: "#282931" },
+  continue: {
+    width: 238,
+    height: 54,
+    paddingVertical: 10,
+    paddingHorizontal: 54,
+    backgroundColor: "#023F3C",
+    borderRadius: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+  },
+  continueTxt: {
+    fontSize: 16,
+    fontFamily: Fonts.bodyBold,
+    lineHeight: 24,
+    letterSpacing: 1,
+    color: "#fff",
+    textAlign: "center",
+  },
 });

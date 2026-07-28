@@ -16,6 +16,7 @@ import { BottomNavBar } from "../../components/BottomNavBar";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "EditProfile">;
 
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fcfcfc" },
   body: { padding: 20, paddingBottom: 120 },
   backTxt: { fontSize: 16, color: "#282931", marginBottom: 12 },
-  title: { fontSize: 22, fontWeight: "700", color: "#282931", marginBottom: 16 },
+  title: { fontSize: 22, fontFamily: Fonts.titleBold, color: "#282931", marginBottom: 16 },
   picBtn: {
     width: 100,
     height: 100,
@@ -180,5 +181,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 16,
   },
-  saveTxt: { color: "#fff", fontWeight: "600", fontSize: 16 },
+  saveTxt: { color: "#fff", fontFamily: Fonts.bodyMedium, fontSize: 16 },
 });

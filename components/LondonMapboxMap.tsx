@@ -1,12 +1,13 @@
 import { forwardRef, lazy, Suspense } from "react";
 import {
-  ActivityIndicator,
   Platform,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { LoadingPassImage } from "./LoadingPassImage";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { Fonts } from "../constants/typography";
 import { LONDON_CENTER } from "../constants/londonMapMarkers";
 import type { MapMarker } from "../types/mapMarker";
 import type { LondonMapboxMapHandle } from "./LondonMapboxMap.impl";
@@ -25,6 +26,12 @@ type Props = {
   userMarkerCoordinate: [number, number];
   /** When user accuracy zone overlaps a catalog pin halo */
   userInRiskZone?: boolean;
+  /** Area/city name under the user puck when in a risk zone */
+  userRiskZoneName?: string | null;
+  /** Real place name under the puck when not in a risk zone (e.g. "Tel Aviv") */
+  userLocationLabel?: string | null;
+  /** When false, hide only the under-puck label (rings stay). */
+  showUserLocationLabel?: boolean;
   zoomLevel?: number;
   height?: number;
   showUserMarker?: boolean;
@@ -32,6 +39,12 @@ type Props = {
   userMarkerImageUri?: string;
   /** Red pins (search, catalog, demo): open city-risk popup */
   onCityRiskPinPress?: (marker: MapMarker) => void;
+  /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
+  onMapUserInteraction?: () => void;
+  /** Draw the large geospatial accuracy disk under the user puck */
+  showUserZoneDisk?: boolean;
+  /** Shift map center upward so the user puck stays above overlays (e.g. bottom sheet). */
+  cameraPaddingBottom?: number;
 };
 
 const isExpoGo =
@@ -94,7 +107,7 @@ export const LondonMapboxMap = forwardRef<LondonMapboxMapHandle, Props>(
               { justifyContent: "center" },
             ]}
           >
-            <ActivityIndicator size="large" color="#ba9156" />
+            <LoadingPassImage size="card" />
           </View>
         }
       >
@@ -103,6 +116,9 @@ export const LondonMapboxMap = forwardRef<LondonMapboxMapHandle, Props>(
           center={props.center ?? LONDON_CENTER}
           userMarkerCoordinate={props.userMarkerCoordinate}
           userInRiskZone={props.userInRiskZone}
+          userRiskZoneName={props.userRiskZoneName}
+          userLocationLabel={props.userLocationLabel}
+          showUserLocationLabel={props.showUserLocationLabel}
           height={props.height}
           markers={props.markers}
           showUserMarker={props.showUserMarker}
@@ -110,6 +126,9 @@ export const LondonMapboxMap = forwardRef<LondonMapboxMapHandle, Props>(
           variant={props.variant}
           zoomLevel={props.zoomLevel}
           onCityRiskPinPress={props.onCityRiskPinPress}
+          onMapUserInteraction={props.onMapUserInteraction}
+          showUserZoneDisk={props.showUserZoneDisk}
+          cameraPaddingBottom={props.cameraPaddingBottom}
         />
       </Suspense>
     );
@@ -129,7 +148,7 @@ const styles = StyleSheet.create({
   fallbackTitle: {
     color: "#fff",
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: Fonts.titleSemiBold,
     marginBottom: 8,
     textAlign: "center",
   },

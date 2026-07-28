@@ -1,36 +1,43 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadingPassImage } from "../../components/LoadingPassImage";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path, Rect } from "react-native-svg";
 import { AppHeader } from "../../components/AppHeader";
 import { BottomNavBar } from "../../components/BottomNavBar";
+import { CollectionSearchField } from "../../components/CollectionSearchField";
+import {
+  RemoveWatchPopupModal,
+  type RemoveWatchPopupTarget,
+} from "../../components/RemoveWatchPopupModal";
+import { WatchDetailModal } from "../../components/WatchDetailModal";
 import { webAsset } from "../../constants/webOrigin";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList, TutorialWatchParams } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Tutorials">;
 
 type RowWatch = TutorialWatchParams & { _id: string };
 
 export function TutorialsScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const [watches, setWatches] = useState<RowWatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<RowWatch | null>(null);
-  const [year, setYear] = useState("");
   const [saving, setSaving] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<RemoveWatchPopupTarget | null>(null);
 
   const load = useCallback(async () => {
     const id = await session.getUserId();
@@ -78,23 +85,49 @@ export function TutorialsScreen({ navigation }: Props) {
   const thumb = (w: RowWatch) =>
     w.images?.[0] || w.imageLinks?.[0] || webAsset("/brand-logos/screenshot-2025-05-29-at-13-32-08-2-30.png");
 
-  const saveYear = async () => {
+  const saveYear = async (watchId: string, year: number) => {
     const uid = await session.getUserId();
-    if (!uid || !pick?._id) return;
-    const y = parseInt(year, 10);
-    if (Number.isNaN(y)) return;
+    if (!uid) return;
     setSaving(true);
     try {
       await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.UPDATE_YEAR), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: uid, watchId: pick._id, year: y }),
+        body: JSON.stringify({ userId: uid, watchId, year }),
       });
-      setWatches((prev) => prev.map((x) => (x._id === pick._id ? { ...x, year: y } : x)));
-      setPick((p) => (p && p._id === pick._id ? { ...p, year: y } : p));
+      setWatches((prev) => prev.map((x) => (x._id === watchId ? { ...x, year } : x)));
+      setPick((p) => (p && p._id === watchId ? { ...p, year } : p));
     } finally {
       setSaving(false);
     }
+  };
+
+  const openRemovePopup = (w: RowWatch) => {
+    setRemoveTarget({
+      id: w._id,
+      name: w.name,
+      image: thumb(w),
+    });
+  };
+
+  const confirmRemove = async () => {
+    if (!removeTarget) return;
+    const { id } = removeTarget;
+    setRemoveTarget(null);
+    const uid = await session.getUserId();
+    if (!uid) return;
+    try {
+      const headers = await session.authHeaders();
+      await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.REMOVE), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ userId: uid, watchId: id }),
+      });
+    } catch {
+      /* ignore */
+    }
+    setWatches((prev) => prev.filter((x) => x._id !== id));
+    setPick((p) => (p && p._id === id ? null : p));
   };
 
   return (
@@ -102,64 +135,110 @@ export function TutorialsScreen({ navigation }: Props) {
       <AppHeader />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.title}>My Watch Collection</Text>
-        <TextInput
+        <CollectionSearchField
           value={q}
           onChangeText={setQ}
-          placeholder="Search…"
-          style={styles.search}
-          placeholderTextColor="#999"
+          style={styles.searchField}
         />
         {loading ? (
-          <ActivityIndicator style={{ marginTop: 24 }} />
+          <LoadingPassImage size="card" style={{ marginTop: 24 }} />
         ) : err ? (
           <Text style={styles.err}>{err}</Text>
         ) : (
           <View style={styles.grid}>
             {filtered.map((w) => (
-              <Pressable key={w._id} style={styles.cell} onPress={() => { setPick(w); setYear(String(w.year ?? "")); }}>
-                <Image source={{ uri: thumb(w) }} style={styles.img} resizeMode="contain" />
+              <Pressable key={w._id} style={styles.cell} onPress={() => setPick(w)}>
+                <View style={styles.imgWrap}>
+                  <Image source={{ uri: thumb(w) }} style={styles.img} resizeMode="contain" />
+                  <Pressable
+                    style={styles.removeBtn}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      openRemovePopup(w);
+                    }}
+                    hitSlop={8}
+                    accessibilityLabel={`Remove ${w.name}`}
+                    accessibilityRole="button"
+                  >
+                    <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
+                      <Path
+                        d="M2.79406 7.45869C3.33698 5.14417 5.14417 3.33698 7.45869 2.79406C9.13021 2.40198 10.8698 2.40198 12.5413 2.79406C14.8558 3.33698 16.663 5.14417 17.2059 7.4587C17.598 9.13021 17.598 10.8698 17.2059 12.5413C16.663 14.8558 14.8558 16.663 12.5413 17.2059C10.8698 17.598 9.13021 17.598 7.4587 17.2059C5.14418 16.663 3.33698 14.8558 2.79406 12.5413C2.40198 10.8698 2.40198 9.13021 2.79406 7.45869Z"
+                        stroke="#C9C9C9"
+                        strokeWidth={1}
+                      />
+                      <Path
+                        d="M12.5343 8L8 12.54M12.5343 12.54L8 8"
+                        stroke="#C9C9C9"
+                        strokeWidth={1}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </Pressable>
+                </View>
                 <Text numberOfLines={2} style={styles.cellName}>{w.name}</Text>
               </Pressable>
             ))}
           </View>
         )}
       </ScrollView>
-      <BottomNavBar active="tutorials" />
+      <BottomNavBar active="watches" />
 
-      <Modal visible={!!pick} animationType="slide" transparent>
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{pick?.name}</Text>
-            <Text style={styles.modalMeta}>{pick?.brandId?.name}</Text>
-            <Text style={styles.lab}>Year</Text>
-            <View style={styles.yearRow}>
-              <TextInput value={year} onChangeText={setYear} keyboardType="number-pad" style={styles.yearIn} />
-              <Pressable style={styles.smallBtn} onPress={saveYear} disabled={saving}>
-                <Text style={styles.smallBtnTxt}>{saving ? "…" : "Save year"}</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              style={styles.goTutorial}
-              onPress={() => {
-                const p = pick;
-                setPick(null);
-                if (p)
-                  navigation.navigate("Tutorial", {
-                    selectedWatch: p,
-                    videoUrl: p.video,
-                    watchName: p.name,
-                    brandName: p.brandId?.name,
-                  });
-              }}
-            >
-              <Text style={styles.goTutorialTxt}>Watch tutorial</Text>
-            </Pressable>
-            <Pressable onPress={() => setPick(null)}>
-              <Text style={styles.close}>Close</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <Pressable
+        style={[styles.fab, { bottom: Math.max(insets.bottom, 4) + 76 }]}
+        onPress={() => navigation.navigate("SelectBrand")}
+        accessibilityRole="button"
+        accessibilityLabel="Add watch"
+      >
+        <Svg width={40} height={40} viewBox="0 0 40 40" fill="none">
+          <Rect width={40} height={40} rx={20} fill="#023F3C" />
+          <Path
+            d="M20 13V27M27 20L13 20"
+            stroke="#FFF"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Pressable>
+
+      <WatchDetailModal
+        visible={!!pick}
+        watch={
+          pick
+            ? {
+                _id: pick._id,
+                name: pick.name,
+                brand: pick.brandId?.name,
+                image: pick.images?.[0] ?? pick.imageLinks?.[0],
+                features: pick.features,
+                video: pick.video,
+                year: pick.year,
+              }
+            : null
+        }
+        onClose={() => setPick(null)}
+        onSaveYear={saveYear}
+        onWatchTutorial={(w) => {
+          setPick(null);
+          if (w._id) {
+            const p = watches.find((x) => x._id === w._id) ?? pick;
+            if (p)
+              navigation.navigate("Tutorial", {
+                selectedWatch: p,
+                videoUrl: p.video,
+                watchName: p.name,
+                brandName: p.brandId?.name,
+              });
+          }
+        }}
+      />
+
+      <RemoveWatchPopupModal
+        visible={removeTarget !== null}
+        watch={removeTarget}
+        onKeep={() => setRemoveTarget(null)}
+        onRemove={() => void confirmRemove()}
+      />
     </SafeAreaView>
   );
 }
@@ -167,43 +246,34 @@ export function TutorialsScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fcfcfc" },
   body: { padding: 20, paddingBottom: 120 },
-  title: { textAlign: "center", fontSize: 18, fontWeight: "600", color: "#3e3e3e", marginBottom: 16 },
-  search: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    padding: 12,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
+  title: { textAlign: "center", fontSize: 28, fontFamily: Fonts.titleSemiBold, color: "#023F3C", marginBottom: 16 },
+  searchField: { marginBottom: 16 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "space-between" },
   cell: { width: "47%", alignItems: "center", marginBottom: 12 },
+  imgWrap: { width: "100%", position: "relative" },
   img: { width: "100%", height: 120, backgroundColor: "#f6f6f6", borderRadius: 8 },
+  removeBtn: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    zIndex: 10,
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   cellName: { fontSize: 12, textAlign: "center", marginTop: 6, color: "#282931" },
   err: { color: "#c62828", textAlign: "center" },
-  modalBg: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    justifyContent: "flex-end",
+  fab: {
+    position: "absolute",
+    right: 20,
+    width: 40,
+    height: 40,
+    zIndex: 20,
+    elevation: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
   },
-  modalCard: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 32,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "700", color: "#282931" },
-  modalMeta: { color: "#666", marginBottom: 12 },
-  lab: { fontSize: 12, color: "#666", marginBottom: 4 },
-  yearRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 },
-  yearIn: { flex: 1, borderWidth: 1, borderColor: "#ddd", borderRadius: 8, padding: 10 },
-  smallBtn: { backgroundColor: "#ece9e9", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
-  smallBtnTxt: { fontWeight: "600", color: "#282931" },
-  goTutorial: { backgroundColor: "#282931", borderRadius: 50, paddingVertical: 14, alignItems: "center" },
-  goTutorialTxt: { color: "#fff", fontWeight: "600" },
-  close: { textAlign: "center", marginTop: 16, color: "#023f3c", textDecorationLine: "underline" },
 });

@@ -34,5 +34,4 @@ export type RootStackParamList = {
   Terms: undefined;
   Privacy: undefined;
   MapDark: undefined;
-  MapLight: undefined;
 };

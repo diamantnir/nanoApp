@@ -3,7 +3,7 @@ import { View, StyleSheet } from "react-native";
 type Props = { step: number; total?: number };
 
 /** `step` is 0-based current step; segments `0..step` use active styling. */
-export function SignupProgress({ step, total = 5 }: Props) {
+export function SignupProgress({ step, total = 4 }: Props) {
   return (
     <View style={styles.row} accessibilityRole="progressbar">
       {Array.from({ length: total }, (_, i) => (

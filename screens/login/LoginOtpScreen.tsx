@@ -1,33 +1,35 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  NativeSyntheticEvent,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
-  TextInputKeyPressEventData,
+  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { OtpCodeInput, OTP_LENGTH } from "../../components/OtpCodeInput";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
 import { LOGIN_FLOW_PURCHASE_OPTION } from "./loginFlowConstants";
+import { Fonts } from "../../constants/typography";
 
-const OTP_LEN = 6;
+const TOTAL_STEPS = 4;
 
 type Props = NativeStackScreenProps<RootStackParamList, "LoginOtp">;
 
 export function LoginOtpScreen({ navigation, route }: Props) {
   const email = route.params.email.toLowerCase();
-  const [digits, setDigits] = useState<string[]>(() => Array(OTP_LEN).fill(""));
+  const [digits, setDigits] = useState<string[]>(() => Array(OTP_LENGTH).fill(""));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [resendLeft, setResendLeft] = useState(27);
-  const inputs = useRef<(TextInput | null)[]>([]);
 
   const code = digits.join("");
 
@@ -40,7 +42,7 @@ export function LoginOtpScreen({ navigation, route }: Props) {
 
   const completeLogin = useCallback(
     async (verificationCode: string) => {
-      if (verificationCode.length !== OTP_LEN) return;
+      if (verificationCode.length !== OTP_LENGTH) return;
       setBusy(true);
       setErr("");
       try {
@@ -81,10 +83,14 @@ export function LoginOtpScreen({ navigation, route }: Props) {
           profileImage: u.profilepicture as string | null | undefined,
           purchaseOption: purchaseOpt,
         });
+        if (typeof u.token === "string" && u.token) {
+          await session.setAuthToken(u.token);
+        }
+        const loginHeaders = await session.authHeaders();
         for (const wid of selectedWatches) {
           await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.ADD), {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: loginHeaders,
             body: JSON.stringify({ userId, watchId: wid }),
           }).catch(() => {});
         }
@@ -100,26 +106,11 @@ export function LoginOtpScreen({ navigation, route }: Props) {
   );
 
   const onVerify = () => {
-    if (code.length !== OTP_LEN) {
+    if (code.length !== OTP_LENGTH) {
       setErr("Enter all 6 digits");
       return;
     }
     void completeLogin(code);
-  };
-
-  const setAt = (i: number, ch: string) => {
-    const d = ch.replace(/\D/g, "").slice(-1);
-    const next = [...digits];
-    next[i] = d;
-    setDigits(next);
-    if (err) setErr("");
-    if (d && i < OTP_LEN - 1) inputs.current[i + 1]?.focus();
-  };
-
-  const onKeyPress = (i: number, e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
-    if (e.nativeEvent.key !== "Backspace") return;
-    if (digits[i]) return;
-    if (i > 0) inputs.current[i - 1]?.focus();
   };
 
   const resend = async () => {
@@ -127,10 +118,10 @@ export function LoginOtpScreen({ navigation, route }: Props) {
     setBusy(true);
     setErr("");
     try {
-      const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.SEND_VERIFICATION_EMAIL), {
+      const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.RESEND_VERIFICATION_EMAIL), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, purchaseOption: LOGIN_FLOW_PURCHASE_OPTION }),
+        body: JSON.stringify({ email, purpose: "login" }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -138,8 +129,7 @@ export function LoginOtpScreen({ navigation, route }: Props) {
         return;
       }
       setResendLeft(27);
-      setDigits(Array(OTP_LEN).fill(""));
-      inputs.current[0]?.focus();
+      setDigits(Array(OTP_LENGTH).fill(""));
     } catch {
       setErr("Network error");
     } finally {
@@ -147,146 +137,210 @@ export function LoginOtpScreen({ navigation, route }: Props) {
     }
   };
 
-  useEffect(() => {
-    const t = setTimeout(() => inputs.current[0]?.focus(), 400);
-    return () => clearTimeout(t);
-  }, []);
-
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
-      <View style={styles.inner}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => navigation.goBack()}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.75 }]}
-        >
-          <Ionicons name="chevron-back" size={26} color="#201e1e" />
-        </Pressable>
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        style={styles.kav}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={0}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View style={styles.inner}>
+            <View style={styles.topBar}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => navigation.goBack()}
+                style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.75 }]}
+              >
+                <Ionicons name="chevron-back" size={24} color="#201e1e" />
+              </Pressable>
 
-        <Text style={styles.title}>Enter the 6-digit code</Text>
-        <Text style={styles.desc}>
-          Sent to <Text style={styles.emailEm}>{email}</Text>
-        </Text>
+              <View style={styles.progress}>
+                {Array.from({ length: TOTAL_STEPS }, (_, i) => (
+                  <View key={i} style={styles.progressDot} />
+                ))}
+              </View>
 
-        <View style={styles.badge}>
-          <Ionicons name="checkmark-circle" size={14} color="#ba9156" style={styles.badgeIcon} />
-          <Text style={styles.badgeTxt}>Verified Nano Clear customer</Text>
-        </View>
+              <View style={styles.topBarSpacer} />
+            </View>
 
-        <View style={styles.otpRow}>
-          {digits.map((d, i) => (
-            <TextInput
-              key={`o-${i}`}
-              ref={(r) => {
-                inputs.current[i] = r;
-              }}
-              value={d}
-              onChangeText={(t) => setAt(i, t)}
-              onKeyPress={(e) => onKeyPress(i, e)}
-              keyboardType="number-pad"
-              maxLength={1}
-              textAlign="center"
-              style={styles.otpCell}
-              editable={!busy}
-              accessibilityLabel={`Digit ${i + 1}`}
-            />
-          ))}
-        </View>
+            <View style={styles.content}>
+              <Text style={styles.title}>Enter the 6-digit code</Text>
+              <Text style={styles.desc}>
+                {"Sent to "}
+                <Text style={styles.emailEm}>{email}</Text>
+              </Text>
 
-        {err ? <Text style={styles.err}>{err}</Text> : null}
+              <View style={styles.otpWrap}>
+                <OtpCodeInput
+                  digits={digits}
+                  onChange={(next) => {
+                    setDigits(next);
+                    if (err) setErr("");
+                  }}
+                  onFilled={(filled) => void completeLogin(filled)}
+                  disabled={busy}
+                  rowStyle={styles.otpRow}
+                  cellStyle={styles.otpCell}
+                />
+              </View>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.verify,
-            (code.length !== OTP_LEN || busy) && styles.verifyOff,
-            pressed && code.length === OTP_LEN && !busy && { opacity: 0.92 },
-          ]}
-          disabled={code.length !== OTP_LEN || busy}
-          onPress={onVerify}
-        >
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.verifyTxt}>Continue</Text>}
-        </Pressable>
+              {err ? <Text style={styles.err}>{err}</Text> : null}
 
-        <Pressable
-          onPress={resend}
-          disabled={resendLeft > 0 || busy}
-          style={({ pressed }) => [styles.resend, (resendLeft > 0 || busy) && styles.resendOff, pressed && resendLeft === 0 && !busy && { opacity: 0.8 }]}
-        >
-          <Text style={styles.resendTxt}>{resendLeft > 0 ? `Resend code in ${resendLeft}s` : "Resend code"}</Text>
-        </Pressable>
-      </View>
+              <Text style={styles.resendTxt}>
+                {resendLeft > 0 ? `Resend code in ${resendLeft}s` : ""}
+              </Text>
+
+              {resendLeft === 0 && (
+                <Pressable
+                  onPress={resend}
+                  disabled={busy}
+                  style={({ pressed }) => [styles.resendBtn, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={styles.resendLinkTxt}>Resend code</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.footer}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.verify,
+                  (code.length !== OTP_LENGTH || busy) && styles.verifyOff,
+                  pressed && code.length === OTP_LENGTH && !busy && { opacity: 0.92 },
+                ]}
+                disabled={code.length !== OTP_LENGTH || busy}
+                onPress={onVerify}
+              >
+                {busy ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.verifyTxt}>Enter The App</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </TouchableWithoutFeedback>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#f3f3f3" },
+  safe: {
+    flex: 1,
+    backgroundColor: "#f3f3f3",
+  },
+  kav: {
+    flex: 1,
+  },
   inner: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 8,
-    maxWidth: 420,
+    maxWidth: 440,
     alignSelf: "center",
     width: "100%",
+  },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 32,
+    paddingTop: 8,
+    marginBottom: 36,
   },
   backBtn: {
     width: 40,
     height: 40,
-    alignItems: "flex-start",
+    borderRadius: 20,
+    alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+  },
+  progress: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  progressDot: {
+    width: 24,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#ba9156",
+  },
+  topBarSpacer: {
+    width: 40,
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: 32,
   },
   title: {
-    fontSize: 30,
-    fontWeight: "400",
+    fontSize: 28,
+    fontFamily: Fonts.title,
     color: "#201e1e",
     lineHeight: 34,
   },
-  desc: { marginTop: 8, fontSize: 14, color: "#717182", lineHeight: 21 },
-  emailEm: { fontWeight: "600", color: "#201e1e" },
-  badge: {
-    marginTop: 16,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#ba91561a",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
+  desc: {
+    marginTop: 6,
+    fontSize: 16,
+    color: "#717182",
+    lineHeight: 22,
   },
-  badgeIcon: { marginRight: 6 },
-  badgeTxt: { fontSize: 12, fontWeight: "500", color: "#ba9156" },
-  otpRow: {
-    marginTop: 28,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 6,
-  },
-  otpCell: {
-    flex: 1,
-    maxWidth: 48,
-    height: 55,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#16161626",
-    backgroundColor: "#fff",
-    fontSize: 18,
-    fontWeight: "600",
+  emailEm: {
+    fontFamily: Fonts.bodyMedium,
     color: "#201e1e",
   },
-  err: { marginTop: 12, color: "#c62828", fontSize: 13 },
+  otpWrap: {
+    marginTop: 36,
+  },
+  otpRow: {},
+  otpCell: {},
+  err: {
+    marginTop: 12,
+    color: "#c62828",
+    fontSize: 13,
+  },
+  resendTxt: {
+    marginTop: 28,
+    textAlign: "center",
+    fontSize: 14,
+    color: "#717182",
+    minHeight: 22,
+  },
+  resendBtn: {
+    alignSelf: "center",
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  resendLinkTxt: {
+    fontSize: 14,
+    color: "#ba9156",
+    fontFamily: Fonts.bodyMedium,
+  },
+  footer: {
+    paddingHorizontal: 30,
+    paddingBottom: 20,
+    paddingTop: 12,
+  },
   verify: {
-    marginTop: 20,
     height: 52,
     borderRadius: 50,
     backgroundColor: "#ba9156",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#ba9156",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 4,
   },
-  verifyOff: { opacity: 0.45 },
-  verifyTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  resend: { marginTop: 16, alignSelf: "center", paddingVertical: 8 },
-  resendOff: { opacity: 0.5 },
-  resendTxt: { fontSize: 14, color: "#717182" },
+  verifyOff: {
+    opacity: 0.45,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  verifyTxt: {
+    color: "#fff",
+    fontSize: 16,
+    fontFamily: Fonts.bodyMedium,
+  },
 });

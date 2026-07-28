@@ -28,25 +28,36 @@ import {
 } from "../../api/mapboxClient";
 import { buildCityRiskMapContext } from "../../lib/buildCityRiskMapContext";
 import {
-  CityRiskPopupModal,
+  CityRiskPopupModalNew,
   type CityRiskMapContext,
-} from "../../components/CityRiskPopupModal";
+} from "../../components/CityRiskPopupModalNew";
+import { MapFiltersPopupModal } from "../../components/MapFiltersPopupModal";
 import {
   LondonMapboxMap,
   type LondonMapboxMapHandle,
 } from "../../components/LondonMapboxMap";
 import { RemoteIcon } from "../../components/RemoteIcon";
 import { RiskZoneProximityBanner } from "../../components/RiskZoneProximityBanner";
+import { TravelModeAlertPopupModal } from "../../components/TravelModeAlertPopupModal";
 import { LIGHT_MAP_MARKERS, LONDON_CENTER } from "../../constants/londonMapMarkers";
 import { API_BASE } from "../../constants/apiConfig";
 import { images } from "../../constants/images";
 import { useDeviceLocation } from "../../hooks/useDeviceLocation";
 import { useRiskCityMarkers } from "../../hooks/useRiskCityMarkers";
+import { riskCitiesToMapMarkers } from "../../api/riskLocationsClient";
+import {
+  buildLocationOptions,
+  DEFAULT_MAP_FILTERS,
+  filterRiskCities,
+  type MapFiltersState,
+} from "../../lib/mapFilters";
 import { useTopWatchMapMarkerImage } from "../../hooks/useTopWatchMapMarkerImage";
 import type { MapMarker } from "../../types/mapMarker";
 import * as session from "../../lib/session";
+import { getTravelMode, setTravelMode } from "../../lib/travelMode";
 import { isUserInRiskZone } from "../../lib/mapRiskProximity";
 import type { RootStackParamList } from "../../navigation/types";
+import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "MapLight">;
 
@@ -90,8 +101,7 @@ export function MapLightScreen({ navigation }: Props) {
   );
 
   const { coordinate, status, message: locMessage } = useDeviceLocation();
-  const { markers: riskMarkers, cities: riskCities, error: riskErr, loaded: riskLoaded } =
-    useRiskCityMarkers();
+  const { cities: riskCities, error: riskErr, loaded: riskLoaded } = useRiskCityMarkers();
   const userMarkerImageUri = useTopWatchMapMarkerImage();
   const mapCenter: [number, number] = coordinate ?? LONDON_CENTER;
   const [mapFocus, setMapFocus] = useState<[number, number] | null>(null);
@@ -101,13 +111,56 @@ export function MapLightScreen({ navigation }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchBusy, setSearchBusy] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [mapFilters, setMapFilters] = useState<MapFiltersState>(DEFAULT_MAP_FILTERS);
   const [cityRiskContext, setCityRiskContext] = useState<CityRiskMapContext | null>(null);
+
+  const applyMapFilters = useCallback((patch: Partial<MapFiltersState>) => {
+    setMapFilters((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const resetMapFilters = useCallback(() => {
+    setMapFilters(DEFAULT_MAP_FILTERS);
+  }, []);
+
+  const filteredRiskCities = useMemo(
+    () => filterRiskCities(riskCities, mapFilters),
+    [riskCities, mapFilters],
+  );
+
+  const filteredRiskMarkers = useMemo(
+    () => riskCitiesToMapMarkers(filteredRiskCities),
+    [filteredRiskCities],
+  );
+
+  const filterMatchCount = useMemo(
+    () => filteredRiskMarkers.length,
+    [filteredRiskMarkers],
+  );
+
+  const filterLocationOptions = useMemo(
+    () => buildLocationOptions(riskCities),
+    [riskCities],
+  );
   const [geocodePinLabel, setGeocodePinLabel] = useState<string | null>(null);
   const [geocodePinQuery, setGeocodePinQuery] = useState<string | null>(null);
 
   const fallbackMarkers = coordinate ? [] : LIGHT_MAP_MARKERS;
-  const [travelOn, setTravelOn] = useState(false);
-  const markers = travelOn ? riskMarkers : fallbackMarkers;
+  const [travelOn, setTravelOnState] = useState(false);
+  const [travelAlertMode, setTravelAlertMode] = useState<"on" | "off" | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void getTravelMode().then(setTravelOnState);
+    }, []),
+  );
+
+  const setTravelOn = useCallback((on: boolean) => {
+    setTravelOnState(on);
+    void setTravelMode(on);
+    setTravelAlertMode(on ? "on" : "off");
+  }, []);
+
+  const markers = travelOn ? filteredRiskMarkers : fallbackMarkers;
   const defaultZoom = useMemo(() => (coordinate ? 15 : 13), [coordinate]);
   const [zoomLevel, setZoomLevel] = useState(defaultZoom);
 
@@ -225,9 +278,9 @@ export function MapLightScreen({ navigation }: Props) {
 
   const onCityRiskPinPress = useCallback(
     (marker: MapMarker) => {
-      setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
+      setCityRiskContext(buildCityRiskMapContext(marker, filteredRiskCities));
     },
-    [riskCities],
+    [filteredRiskCities],
   );
 
   const riskZoneNearby = useMemo(
@@ -268,11 +321,7 @@ export function MapLightScreen({ navigation }: Props) {
             )}
           </View>
           <View style={styles.hairline} />
-          <View style={styles.apiStrip}>
-            <Text style={stripErr ? styles.apiErrText : styles.apiOkText} numberOfLines={1}>
-              {stripText}
-            </Text>
-          </View>
+         
         </View>
 
         <View style={styles.mapBlock}>
@@ -312,7 +361,7 @@ export function MapLightScreen({ navigation }: Props) {
                   thumbColor="#f5f6fa"
                 />
               </View>
-              <RiskZoneProximityBanner visible={riskZoneNearby} />
+              <RiskZoneProximityBanner visible={riskZoneNearby && travelAlertMode == null} />
             </View>
             <View style={styles.mapFabWrap} pointerEvents="box-none">
               <View style={styles.mapFabPanel}>
@@ -339,10 +388,7 @@ export function MapLightScreen({ navigation }: Props) {
                 </Pressable>
                 <Pressable
                   accessibilityLabel="Map filters"
-                  onPress={() => {
-                    recenterOnUserLocation();
-                    setFiltersOpen(true);
-                  }}
+                  onPress={() => setFiltersOpen(true)}
                   style={({ pressed }) => [
                     styles.mapFabCircle,
                     pressed && styles.mapFabCirclePressed,
@@ -376,10 +422,16 @@ export function MapLightScreen({ navigation }: Props) {
           </View>
         </View>
 
-        <CityRiskPopupModal
+        <CityRiskPopupModalNew
           visible={cityRiskContext != null}
           context={cityRiskContext}
           onClose={() => setCityRiskContext(null)}
+        />
+
+        <TravelModeAlertPopupModal
+          visible={travelAlertMode != null}
+          mode={travelAlertMode ?? "off"}
+          onClose={() => setTravelAlertMode(null)}
         />
 
         <Modal
@@ -436,45 +488,15 @@ export function MapLightScreen({ navigation }: Props) {
           </KeyboardAvoidingView>
         </Modal>
 
-        <Modal
+        <MapFiltersPopupModal
           visible={filtersOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setFiltersOpen(false)}
-        >
-          <View style={styles.modalRoot}>
-            <Pressable style={styles.modalDim} onPress={() => setFiltersOpen(false)} />
-            <View style={styles.filterCard}>
-              <Text style={styles.modalTitle}>Map options</Text>
-              <View style={styles.filterRow}>
-                <Text style={styles.filterLabel}>Travel mode (risk pins)</Text>
-                <Switch
-                  value={travelOn}
-                  onValueChange={setTravelOn}
-                  trackColor={{ false: "#e5e5ea", true: "#ba9156" }}
-                  thumbColor="#f5f6fa"
-                />
-              </View>
-              <Pressable
-                onPress={() => {
-                  recenterOnUserLocation();
-                  setFiltersOpen(false);
-                  navigation.navigate("MapDark");
-                }}
-                style={({ pressed }) => [styles.filterLink, pressed && { opacity: 0.85 }]}
-              >
-                <Text style={styles.filterLinkTxt}>Dark basemap</Text>
-                <Ionicons name="chevron-forward" size={18} color="#ba9156" />
-              </Pressable>
-              <Pressable
-                onPress={() => setFiltersOpen(false)}
-                style={({ pressed }) => [styles.modalBtnPrimaryWide, pressed && { opacity: 0.92 }]}
-              >
-                <Text style={styles.modalBtnPrimaryTxtLight}>Done</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
+          filters={mapFilters}
+          locationOptions={filterLocationOptions}
+          matchCount={filterMatchCount}
+          onChange={applyMapFilters}
+          onReset={resetMapFilters}
+          onClose={() => setFiltersOpen(false)}
+        />
 
         <View style={styles.footer}>
           <View style={styles.navRow}>
@@ -536,7 +558,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(2, 63, 60, 0.12)",
   },
-  smAvatarPhTxt: { color: "#023f3c", fontWeight: "700", fontSize: 15 },
+  smAvatarPhTxt: { color: "#023f3c", fontFamily: Fonts.titleBold, fontSize: 15 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: "#e0e0e0", marginHorizontal: 23, marginTop: 8 },
   apiStrip: { paddingHorizontal: 16, paddingBottom: 6, paddingTop: 4, backgroundColor: "#fcfcfc" },
   apiOkText: { color: "#6b7280", fontSize: 11 },
@@ -548,7 +570,7 @@ const styles = StyleSheet.create({
     left: "50%",
     marginLeft: -151.5,
     width: 303,
-    zIndex: 2,
+    zIndex: 10,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
@@ -556,10 +578,11 @@ const styles = StyleSheet.create({
     paddingLeft: 11,
     paddingRight: 7,
     paddingBottom: 8,
+    overflow: "visible",
   },
   travelRow: { flexDirection: "row", alignItems: "center", minHeight: 48, gap: 6 },
   tTextWrap: { flex: 1, marginLeft: 8 },
-  tTitle: { fontSize: 18, fontWeight: "500", color: "#023f3c" },
+  tTitle: { fontSize: 18, fontFamily: Fonts.titleMedium, color: "#023f3c" },
   mapFabWrap: {
     position: "absolute",
     left: 13,
@@ -630,7 +653,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 6,
   },
-  modalTitle: { color: "#023f3c", fontSize: 18, fontWeight: "600", marginBottom: 12 },
+  modalTitle: { color: "#023f3c", fontSize: 18, fontFamily: Fonts.titleSemiBold, marginBottom: 12 },
   searchInput: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -661,8 +684,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   modalBtnDisabled: { opacity: 0.55 },
-  modalBtnPrimaryTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  modalBtnPrimaryTxtLight: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  modalBtnPrimaryTxt: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
+  modalBtnPrimaryTxtLight: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
   filterRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -680,7 +703,7 @@ const styles = StyleSheet.create({
     borderTopColor: "#e5e7eb",
     marginBottom: 8,
   },
-  filterLinkTxt: { color: "#023f3c", fontSize: 15, fontWeight: "500" },
+  filterLinkTxt: { color: "#023f3c", fontSize: 15, fontFamily: Fonts.bodyMedium },
   footer: {
     minHeight: 111,
     borderTopWidth: 1,

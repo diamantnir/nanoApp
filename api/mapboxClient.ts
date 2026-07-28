@@ -15,6 +15,14 @@ export type GeocodeFeature = {
     place_formatted?: string;
     /** v6: country, region, place, locality, street, address, … */
     feature_type?: string;
+    context?: {
+      place?: { name?: string };
+      locality?: { name?: string };
+      district?: { name?: string };
+      region?: { name?: string };
+      neighborhood?: { name?: string };
+      country?: { name?: string };
+    };
   };
 };
 
@@ -125,6 +133,67 @@ export function geocodeFirstFeatureLabel(data: GeocodeResponse["data"] | undefin
   return featureLabel(data?.features?.[0]);
 }
 
+/**
+ * Short place name for the user puck (e.g. "Tel Aviv", "London") — prefers place/locality
+ * over full street addresses.
+ */
+export function geocodeShortPlaceLabel(data: GeocodeResponse["data"] | undefined): string | null {
+  const features = data?.features;
+  if (!features?.length) return null;
+
+  const preferred = [...features].sort(
+    (a, b) => featureTypeRank(b) - featureTypeRank(a),
+  );
+
+  const shortFromFeature = (f: GeocodeFeature): string | null => {
+    const ctx = f.properties?.context;
+    const fromContext =
+      ctx?.place?.name?.trim() ||
+      ctx?.locality?.name?.trim() ||
+      ctx?.district?.name?.trim() ||
+      ctx?.neighborhood?.name?.trim() ||
+      ctx?.region?.name?.trim();
+
+    const ft = String(f.properties?.feature_type ?? "").toLowerCase();
+    const isPlaceLike =
+      ft === "place" ||
+      ft === "locality" ||
+      ft === "district" ||
+      ft === "neighborhood" ||
+      ft === "region";
+
+    const fromProps =
+      f.properties?.name_preferred?.trim() ||
+      f.properties?.name?.trim() ||
+      f.text?.trim();
+
+    // For street/address hits, prefer the containing city from context.
+    if (!isPlaceLike && fromContext) return fromContext;
+    if (fromProps && isPlaceLike) return fromProps;
+    if (fromContext) return fromContext;
+    if (fromProps) return fromProps;
+
+    // v5 / fallback: "Tel Aviv, Israel" → "Tel Aviv"
+    const long =
+      (typeof f.place_name === "string" && f.place_name.trim()) ||
+      f.properties?.full_address?.trim() ||
+      f.properties?.place_formatted?.trim() ||
+      "";
+    if (!long) return null;
+    const head = long.split(",")[0]?.trim();
+    return head || null;
+  };
+
+  for (const f of preferred) {
+    const ft = String(f.properties?.feature_type ?? "").toLowerCase();
+    if ((ft === "street" || ft === "address") && preferred.length > 1) continue;
+    const short = shortFromFeature(f);
+    if (short) return short;
+  }
+
+  return shortFromFeature(features[0]!);
+}
+
 export function geocodeBestForwardLabel(
   data: GeocodeResponse["data"] | undefined,
   originalQuery: string,
@@ -154,8 +223,15 @@ export async function getGeocodeReverse(
   lon: number,
   lat: number,
   language = "en",
+  types?: string,
 ): Promise<GeocodeResponse> {
-  const url = buildUrl("/geocode/reverse", { lon, lat, limit: 1, language });
+  const url = buildUrl("/geocode/reverse", {
+    lon,
+    lat,
+    limit: 5,
+    language,
+    ...(types ? { types } : {}),
+  });
   try {
     const res = await fetch(url);
     const text = await res.text();
@@ -182,6 +258,13 @@ export async function getGeocodeReverse(
   }
 }
 
+/** Prefer city / locality names for the under-puck label. */
+export const GEOCODE_PLACE_LABEL_TYPES = "place,locality,neighborhood,district";
+
+/** Map search: administrative areas only — excludes street & address so "London" → city, not "London St". */
+export const GEOCODE_PLACE_FIRST_TYPES =
+  "country,region,postcode,district,place,locality,neighborhood";
+
 /** Forward geocode (place search) via nanoApi → Mapbox. */
 export async function getGeocodeForward(
   q: string,
@@ -192,29 +275,45 @@ export async function getGeocodeForward(
   if (!query) {
     return { success: false, message: "Search text is required" };
   }
-  const url = buildUrl("/geocode/forward", { q: query, limit, language });
-  try {
-    const res = await fetch(url);
-    const text = await res.text();
-    let data: GeocodeResponse;
+
+  async function doFetch(
+    types: string | undefined,
+  ): Promise<GeocodeResponse> {
+    const url = buildUrl("/geocode/forward", {
+      q: query,
+      limit,
+      language,
+      ...(types ? { types } : {}),
+    });
     try {
-      data = JSON.parse(text) as GeocodeResponse;
-    } catch {
-      return {
-        success: false,
-        message: `Bad response ${res.status} from API (not JSON). Is /${MAPBOX_PATH} deployed on ${API_BASE}?`,
-      };
+      const res = await fetch(url);
+      const text = await res.text();
+      let data: GeocodeResponse;
+      try {
+        data = JSON.parse(text) as GeocodeResponse;
+      } catch {
+        return {
+          success: false,
+          message: `Bad response ${res.status} from API (not JSON). Is /${MAPBOX_PATH} deployed on ${API_BASE}?`,
+        };
+      }
+      if (!res.ok) {
+        return {
+          success: false,
+          message:
+            data.message || `API error ${res.status}: ${text.slice(0, 120)}`,
+        };
+      }
+      return data;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Network error";
+      return { success: false, message: `${msg} (${API_BASE})` };
     }
-    if (!res.ok) {
-      return {
-        success: false,
-        message:
-          data.message || `API error ${res.status}: ${text.slice(0, 120)}`,
-      };
-    }
-    return data;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "Network error";
-    return { success: false, message: `${msg} (${API_BASE})` };
   }
+
+  const placeFirst = await doFetch(GEOCODE_PLACE_FIRST_TYPES);
+  if (placeFirst.success && (placeFirst.data?.features?.length ?? 0) > 0) {
+    return placeFirst;
+  }
+  return doFetch(undefined);
 }

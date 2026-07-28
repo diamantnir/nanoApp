@@ -1,13 +1,24 @@
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RemoteIcon } from "./RemoteIcon";
+import { NavMenuIcon } from "./NavMenuIcon";
+import { MAIN_NAV_MENU } from "../constants/navIcons";
 import { images } from "../constants/images";
 import type { RootStackParamList } from "../navigation/types";
+import { Colors } from "../constants/colors";
+import { Fonts } from "../constants/typography";
 import * as session from "../lib/session";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+const SUB_MENU = [
+  { label: "Privacy Policy", icon: "shield-checkmark-outline" as const, screen: "Privacy" },
+  { label: "Terms & Conditions", icon: "document-text-outline" as const, screen: "Terms" },
+] as const;
 
 type Props = {
   showMenu?: boolean;
@@ -15,6 +26,7 @@ type Props = {
 
 export function AppHeader({ showMenu = true }: Props) {
   const navigation = useNavigation<Nav>();
+  const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [emailFallback, setEmailFallback] = useState("");
@@ -73,40 +85,57 @@ export function AppHeader({ showMenu = true }: Props) {
       </View>
 
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.menuOverlay} onPress={() => setMenuOpen(false)}>
-          <Pressable style={styles.menuSheet} onPress={(e) => e.stopPropagation()}>
-            <ScrollView contentContainerStyle={styles.menuList}>
-              {(
-                [
-                  ["Home", "Home"],
-                  ["Tutorials", "Tutorials"],
-                  ["Profile", "Profile"],
-                  ["Protect", "Protect"],
-                  ["Value", "Value"],
-                  ["Travel map (dark)", "MapDark"],
-                  ["Travel map (light)", "MapLight"],
-                ] as const
-              ).map(([label, route]) => (
-                <Pressable key={route} style={styles.menuRow} onPress={() => go(route)}>
-                  <Text style={styles.menuRowTxt}>{label}</Text>
-                </Pressable>
-              ))}
-              <Pressable style={styles.logout} onPress={logout}>
-                <Text style={styles.logoutTxt}>Log out</Text>
+        <View style={styles.menuRoot}>
+          <Pressable style={styles.menuDim} onPress={() => setMenuOpen(false)} />
+          <View style={[styles.menuPanel, { paddingTop: insets.top + 16 }]}>
+            <View style={styles.menuHeader}>
+              <Pressable onPress={() => setMenuOpen(false)} hitSlop={12}>
+                <Ionicons name="close" size={24} color="rgba(0,0,0,0.45)" />
               </Pressable>
-            </ScrollView>
-            <Pressable style={styles.menuClose} onPress={() => setMenuOpen(false)}>
-              <Text style={styles.menuCloseTxt}>Close</Text>
+            </View>
+
+            {MAIN_NAV_MENU.map(({ label, tab, screen }) => (
+              <Pressable
+                key={label}
+                style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
+                onPress={() => go(screen)}
+              >
+                <NavMenuIcon tab={tab} size={22} />
+                <Text style={styles.menuItemTxt}>{label}</Text>
+              </Pressable>
+            ))}
+
+            <View style={styles.menuDivider} />
+
+            {SUB_MENU.map(({ label, icon, screen }) => (
+              <Pressable
+                key={label}
+                style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
+                onPress={() => go(screen)}
+              >
+                <Ionicons name={icon} size={20} color="rgba(0,0,0,0.35)" />
+                <Text style={styles.menuItemSubTxt}>{label}</Text>
+              </Pressable>
+            ))}
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.65 }]}
+              onPress={logout}
+            >
+              <Ionicons name="log-out-outline" size={20} color="#c62828" />
+              <Text style={styles.menuLogoutTxt}>Log out</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { backgroundColor: "#fcfcfc", paddingHorizontal: 16, paddingTop: 4, paddingBottom: 0 },
+  header: { backgroundColor: Colors.appBackground, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 0 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -116,26 +145,64 @@ const styles = StyleSheet.create({
   iconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   avatar: { width: 40, height: 40, borderRadius: 20 },
   avatarPh: { backgroundColor: "#282931", alignItems: "center", justifyContent: "center" },
-  avatarTxt: { color: "#fff", fontWeight: "700" },
+  avatarTxt: { color: "#fff", fontFamily: Fonts.bodyBold },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: "#e8e8e8", marginTop: 8 },
-  menuOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.2)", justifyContent: "flex-start", paddingTop: 56 },
-  menuSheet: {
-    marginHorizontal: 12,
+
+  menuRoot: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  menuDim: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  menuPanel: {
+    width: "72%",
+    height: "100%",
     backgroundColor: "#fff",
-    borderRadius: 12,
-    maxHeight: "80%",
-    overflow: "hidden",
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: "#e8e8e8",
+    paddingHorizontal: 24,
+    paddingBottom: 40,
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    shadowColor: "#000",
+    shadowOffset: { width: 2, height: 0 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 8,
   },
-  menuList: { paddingVertical: 8 },
-  menuRow: {
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#f1f1f5",
+  menuHeader: {
+    alignItems: "flex-end",
+    marginBottom: 32,
+  },
+  menuItem: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 16,
+    paddingVertical: 14,
   },
-  menuRowTxt: { fontSize: 16, color: "#3e3e3e", fontWeight: "300" },
-  logout: { paddingVertical: 16, alignItems: "center" },
-  logoutTxt: { color: "#c62828", fontWeight: "600" },
-  menuClose: { padding: 12, alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#eee" },
-  menuCloseTxt: { color: "#282931", fontWeight: "600" },
+  menuItemTxt: {
+    color: "#292d32",
+    fontSize: 18,
+    fontFamily: Fonts.titleMedium,
+    letterSpacing: 0.3,
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#e8e8e8",
+    marginVertical: 16,
+  },
+  menuItemSubTxt: {
+    color: "rgba(0,0,0,0.45)",
+    fontSize: 14,
+    fontFamily: Fonts.body,
+  },
+  menuLogoutTxt: {
+    color: "#c62828",
+    fontSize: 14,
+    fontFamily: Fonts.bodyMedium,
+  },
 });

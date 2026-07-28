@@ -1,6 +1,5 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SignupFlowProvider } from "./SignupFlowContext";
-import { SignupNanoProductScreen } from "./SignupNanoProductScreen";
 import { SignupOtpScreen } from "./SignupOtpScreen";
 import { SignupProfileScreen } from "./SignupProfileScreen";
 import { SignupPurchaseScreen } from "./SignupPurchaseScreen";
@@ -11,9 +10,8 @@ const Stack = createNativeStackNavigator<SignupStackParamList>();
 
 function SignupStack() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName="SignupWatch">
+    <Stack.Navigator screenOptions={{ headerShown: false, animation: "fade" }} initialRouteName="SignupWatch">
       <Stack.Screen name="SignupWatch" component={SignupWatchScreen} />
-      <Stack.Screen name="SignupNano" component={SignupNanoProductScreen} />
       <Stack.Screen name="SignupPurchase" component={SignupPurchaseScreen} />
       <Stack.Screen name="SignupProfile" component={SignupProfileScreen} />
       <Stack.Screen name="SignupOtp" component={SignupOtpScreen} />

@@ -93,11 +93,49 @@ export const Element = (): JSX.Element => {
               placeholder="Search for a watch..."
               className="[font-family:'Poppins',Helvetica] h-[47px] rounded-[20px] border border-solid border-[#1717170d] bg-white pl-11 pr-4 text-sm font-normal tracking-[0] text-[#212121] shadow-[0px_2px_10px_2px_#00000012] placeholder:text-[#21212180] focus-visible:ring-0"
             />
-            <img
-              className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2"
-              alt="Search"
-              src="https://c.animaapp.com/mox8bpoeSjpMfG/img/icon-3.svg"
-            />
+            <span
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2"
+              aria-hidden="true"
+            >
+              <svg
+                className="absolute left-[1.5px] top-[1.5px]"
+                xmlns="http://www.w3.org/2000/svg"
+                width="15"
+                height="15"
+                viewBox="0 0 15 15"
+                fill="none"
+              >
+                <path
+                  d="M7.49677 14.1605C11.1771 14.1605 14.1605 11.1771 14.1605 7.49677C14.1605 3.81648 11.1771 0.833008 7.49677 0.833008C3.81648 0.833008 0.833008 3.81648 0.833008 7.49677C0.833008 11.1771 3.81648 14.1605 7.49677 14.1605Z"
+                  stroke="#023F3C"
+                  strokeWidth="1.66594"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+              >
+                <path
+                  d="M9.16279 15.8266C12.8431 15.8266 15.8266 12.8431 15.8266 9.16279C15.8266 5.48249 12.8431 2.49902 9.16279 2.49902C5.48249 2.49902 2.49902 5.48249 2.49902 9.16279C2.49902 12.8431 5.48249 15.8266 9.16279 15.8266Z"
+                  stroke="#023F3C"
+                  strokeWidth="1.66594"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M17.4924 17.4924L13.9106 13.9106"
+                  stroke="#023F3C"
+                  strokeWidth="1.66594"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
           </div>
           <section
             aria-label="Watch selection"

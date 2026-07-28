@@ -1,7 +1,6 @@
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,35 +8,26 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { images } from "../../../constants/images";
+import { useState } from "react";
+import { ViewAllChevronIcon } from "../../../components/ViewAllChevronIcon";
+import { LoadingPassImage } from "../../../components/LoadingPassImage";
 import { RemoteIcon } from "../../../components/RemoteIcon";
+import { Fonts } from "../../../constants/typography";
+import { WatchDetailModal } from "../../../components/WatchDetailModal";
+import { API_CONFIG, buildApiUrl } from "../../../lib/userApi";
+import * as session from "../../../lib/session";
 import type { RootStackParamList } from "../../../navigation/types";
 
 export type HomeWatchCard = {
   _id: string;
   name: string;
-  meta: string;
+  brand: string;
   image: string;
+  value: number;
+  features?: string[];
+  video?: string;
+  year?: number;
 };
-
-const alertItems = [
-  {
-    title: "System Active",
-    description: "Your security system is now active and monitoring",
-    time: "2m ago",
-    icon: images.iconProtection,
-    border: "#023f3c",
-    iconWrap: "#023f3c",
-  },
-  {
-    title: "Risk Zone Nearby",
-    description: "Medium risk zone detected",
-    time: "15m ago",
-    icon: images.iconAlert,
-    border: "#c79a4d",
-    iconWrap: "#c79a4d",
-  },
-];
 
 type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, keyof RootStackParamList>;
@@ -45,222 +35,202 @@ type Props = {
   watchesLoading: boolean;
 };
 
-const WATCH_TILE_WIDTH = 120;
+const CARD_GAP = 8;
+const SIDE_PADDING = 16;
 
 export function GroupSubsection({ navigation, watches, watchesLoading }: Props) {
-  const { width } = useWindowDimensions();
+  const { width: screenWidth } = useWindowDimensions();
+  const containerWidth = Math.min(screenWidth, 393) - SIDE_PADDING * 2;
+  const cardWidth = (containerWidth - CARD_GAP * 2) / 3;
+
+  const [selectedWatch, setSelectedWatch] = useState<HomeWatchCard | null>(null);
+
+  const handleSaveYear = async (watchId: string, year: number) => {
+    const uid = await session.getUserId();
+    if (!uid) return;
+    await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.UPDATE_YEAR), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: uid, watchId, year }),
+    });
+  };
+
+  const handleWatchTutorial = (watch: { _id?: string; name?: string; brand?: string; image?: string; features?: string[]; video?: string; year?: number }) => {
+    setSelectedWatch(null);
+    navigation.navigate("Tutorial", {
+      selectedWatch: {
+        _id: watch._id,
+        name: watch.name,
+        brandId: { name: watch.brand },
+        images: watch.image ? [watch.image] : undefined,
+        features: watch.features,
+        video: watch.video,
+        year: watch.year,
+      },
+      videoUrl: watch.video,
+      watchName: watch.name,
+      brandName: watch.brand,
+    });
+  };
 
   return (
-    <View style={styles.outer}>
-      <View style={styles.maxInner}>
-        <View style={styles.heroCard}>
-          <LinearGradient
-            colors={["#0f4a44", "#1a2e2b"]}
-            style={StyleSheet.absoluteFill}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          />
-          <LinearGradient
-            colors={["rgba(0,0,0,0.1)", "rgba(0,0,0,0.55)"]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.heroContent}>
-            <View style={styles.heroTextBlock}>
-              <Text style={styles.heroTitle}>Preserve Your{"\n"}Watch Collection</Text>
-              <Text style={styles.heroBody}>
-                A premium protection system designed to secure your watch and preserve its value.
-              </Text>
-            </View>
-            <Pressable
-              style={({ pressed }) => [styles.cta, pressed && { opacity: 0.9 }]}
-              onPress={() => navigation.navigate("Protect")}
-            >
-              <RemoteIcon uri={images.iconProtection} width={20} height={20} />
-              <Text style={styles.ctaText}>Activate Protection</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.collectionSection}>
-          <View style={styles.collectionHeader}>
-            <Text style={styles.collectionTitle}>My Watch Collection</Text>
-            <Pressable onPress={() => navigation.navigate("Tutorials")} hitSlop={8}>
-              <Text style={styles.seeAll}>See all</Text>
-            </Pressable>
-          </View>
-          {watchesLoading ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} color="#023f3c" />
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              nestedScrollEnabled
-              style={styles.collectionScroll}
-              contentContainerStyle={styles.collectionScrollContent}
-            >
-              {watches.map((item) => (
-                <Pressable
-                  key={item._id}
-                  style={[styles.watchCard, { width: WATCH_TILE_WIDTH }]}
-                  onPress={() => navigation.navigate("Tutorials")}
-                >
-                  <RemoteIcon uri={item.image} width={80} height={78} style={styles.watchImg} />
-                  <Text style={styles.watchTitle} numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.watchMeta} numberOfLines={1}>
-                    {item.meta}
-                  </Text>
-                </Pressable>
-              ))}
-              <Pressable
-                style={styles.addCard}
-                onPress={() => navigation.navigate("SelectBrand")}
-              >
-                <Text style={styles.addPlus}>+</Text>
-                <Text style={styles.addLabel}>Add New</Text>
-              </Pressable>
-            </ScrollView>
-          )}
-        </View>
-
-        <View style={styles.feedHeaderRow}>
-          <RemoteIcon uri={images.iconAlert} width={20} height={20} />
-          <Text style={styles.collectionTitle}>Watch Alerts Feed</Text>
-        </View>
-        {alertItems.map((alert, index) => (
-          <View
-            key={`a-${index}`}
-            style={[
-              styles.alertCard,
-              {
-                width: Math.min(320, Math.min(width, 400) - 32),
-                borderLeftColor: alert.border,
-              },
-            ]}
-          >
-            <View style={styles.alertRow}>
-              <View style={[styles.alertIcon, { backgroundColor: alert.iconWrap }]}>
-                <RemoteIcon uri={alert.icon} width={20} height={20} />
-              </View>
-              <View style={styles.alertBody}>
-                <View style={styles.alertTop}>
-                  <Text style={styles.alertTitle}>{alert.title}</Text>
-                  <Text style={styles.alertTime}>{alert.time}</Text>
-                </View>
-                <Text style={styles.alertDesc} numberOfLines={2}>
-                  {alert.description}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ))}
+    <View style={styles.section}>
+      <View style={styles.header}>
+        <Text style={styles.title}>My Watch Collection</Text>
+        <Pressable
+          onPress={() => navigation.navigate("Tutorials")}
+          style={styles.viewAllBtn}
+          hitSlop={8}
+        >
+          <Text style={styles.viewAllTxt}>View all</Text>
+          <ViewAllChevronIcon />
+        </Pressable>
       </View>
+
+      {watchesLoading ? (
+        <LoadingPassImage size="card" style={styles.loader} />
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.watchScroll}
+          contentContainerStyle={styles.row}
+        >
+          {watches.map((watch) => (
+            <Pressable
+              key={watch._id}
+              style={[styles.watchCard, { width: cardWidth }]}
+              onPress={() => setSelectedWatch(watch)}
+            >
+              <RemoteIcon uri={watch.image} width={58} height={84} style={{ marginTop: -25 }} />
+              <Text style={styles.watchName} numberOfLines={2}>
+                {watch.name}
+              </Text>
+              <Text style={styles.watchBrand} numberOfLines={1}>
+                {watch.brand}
+              </Text>
+            </Pressable>
+          ))}
+
+          <Pressable
+            style={[styles.addCard, { width: cardWidth }]}
+            onPress={() => navigation.navigate("SelectBrand")}
+          >
+            <Ionicons name="add" size={44} color="#014d47" />
+            <Text style={styles.addLabel}>Add New</Text>
+          </Pressable>
+        </ScrollView>
+      )}
+
+      <WatchDetailModal
+        visible={!!selectedWatch}
+        watch={
+          selectedWatch
+            ? {
+                _id: selectedWatch._id,
+                name: selectedWatch.name,
+                brand: selectedWatch.brand,
+                image: selectedWatch.image,
+                features: selectedWatch.features,
+                video: selectedWatch.video,
+                year: selectedWatch.year,
+              }
+            : null
+        }
+        onClose={() => setSelectedWatch(null)}
+        onSaveYear={handleSaveYear}
+        onWatchTutorial={handleWatchTutorial}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  outer: { width: "100%", paddingHorizontal: 16, paddingBottom: 24 },
-  maxInner: { maxWidth: 360, width: "100%", alignSelf: "center", gap: 20 },
-  heroCard: { minHeight: 240, borderRadius: 18, overflow: "hidden" },
-  heroContent: { flex: 1, minHeight: 240, padding: 20, justifyContent: "space-between" },
-  heroTextBlock: { maxWidth: 220, gap: 12 },
-  heroTitle: {
-    fontSize: 28,
-    lineHeight: 33,
-    fontWeight: "500",
-    color: "#fff",
-  },
-  heroBody: { fontSize: 14, lineHeight: 19, color: "#fff", fontWeight: "500" },
-  cta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    alignSelf: "flex-start",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e6e6e6",
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-  },
-  ctaText: { fontSize: 14, fontWeight: "500", color: "#1c1c1c" },
-  collectionSection: { gap: 16 },
-  collectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  collectionTitle: { fontSize: 20, lineHeight: 30, fontWeight: "500", color: "#023f3c" },
-  seeAll: { fontSize: 14, fontWeight: "500", color: "#023f3c", textDecorationLine: "underline" },
-  collectionScroll: { marginHorizontal: -4 },
-  collectionScrollContent: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  watchCard: {
-    borderRadius: 16,
-    backgroundColor: "transparent",
-    padding: 12,
-    alignItems: "center",
-  },
-  watchImg: { width: 80, height: 78, marginBottom: 8 },
-  watchTitle: { fontSize: 14, fontWeight: "500", color: "#023f3c", textAlign: "center" },
-  watchMeta: { fontSize: 12, lineHeight: 18, color: "#7a7686", textAlign: "center" },
-  addCard: {
-    width: 120,
-    height: 123,
-    borderRadius: 15,
-    backgroundColor: "transparent",
-    alignItems: "center",
-    justifyContent: "center",
+  section: {
     gap: 8,
   },
-  addPlus: { fontSize: 52, lineHeight: 56, color: "#c79a4d" },
-  addLabel: { fontSize: 14, fontWeight: "500", color: "#c79a4d" },
-  feedHeaderRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  alertCard: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    minHeight: 96,
-    paddingTop: 16,
-    paddingRight: 16,
-    paddingBottom: 0,
-    paddingLeft: 20,
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 16,
-    borderBottomRightRadius: 16,
-    borderBottomLeftRadius: 0,
-    borderLeftWidth: 4,
-    alignSelf: "center",
-  },
-  alertRow: {
+  header: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    width: "100%",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  alertIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+  title: {
+    fontSize: 22,
+    fontFamily: Fonts.title,
+    color: "#023F3C",
+    lineHeight: 30,
+  },
+  viewAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  viewAllTxt: {
+    fontSize: 16,
+    fontFamily: Fonts.bodyMedium,
+    color: "#014d47",
+  },
+  loader: {
+    marginVertical: 20,
+  },
+  watchScroll: {
+    marginLeft: 25,
+  },
+  row: {
+    flexDirection: "row",
+    gap: CARD_GAP,
+    paddingTop: 20,
+    paddingBottom: 4,
+  },
+  watchCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#d8d5d0",
+    backgroundColor: "#f8f7f5",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    paddingBottom: 12,
+    aspectRatio: 0.88,
+    justifyContent: "flex-start",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  watchName: {
+    marginTop: 8,
+    fontSize: 13,
+    fontFamily: Fonts.titleSemiBold,
+    color: "#014d47",
+    textAlign: "center",
+    lineHeight: 17,
+  },
+  watchBrand: {
+    marginTop: 3,
+    fontSize: 12,
+    color: "#5d5b58",
+    textAlign: "center",
+  },
+  addCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#d8d5d0",
+    backgroundColor: "#f8f7f5",
     alignItems: "center",
     justifyContent: "center",
+    aspectRatio: 0.88,
+    gap: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  alertBody: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "column",
-    alignItems: "flex-start",
-  },
-  alertTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", width: "100%", gap: 8 },
-  alertTitle: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: "500", color: "#27212e" },
-  alertTime: { fontSize: 14, color: "#7a7686", flexShrink: 0 },
-  alertDesc: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#7a7686",
-    marginTop: 4,
-    width: "100%",
+  addLabel: {
+    fontSize: 15,
+    fontFamily: Fonts.bodyMedium,
+    color: "#014d47",
   },
 });

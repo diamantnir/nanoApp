@@ -2,19 +2,19 @@
   "expo": {
     "name": "nanoApp",
     "slug": "nanoapp",
-    "version": "1.0.6",
+    "version": "1.1.11",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/pass.jpg",
       "resizeMode": "contain",
-      "backgroundColor": "#fcfcfc"
+      "backgroundColor": "#ffffff"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nanoapp.app",
+      "bundleIdentifier": "com.nanoclear.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Nano needs photo library access to update your profile picture.",
@@ -24,7 +24,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#fcfcfc"
+        "backgroundColor": "#000000"
       },
       "package": "com.nanoapp.app",
       "edgeToEdgeEnabled": true,
@@ -40,6 +40,14 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to center the travel map and show your area.",
           "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to center the travel map and show your area."
+        }
+      ],
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#023F3C"
         }
       ]
     ],

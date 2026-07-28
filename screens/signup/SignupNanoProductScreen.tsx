@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Fonts } from "../../constants/typography";
 import { useSignupFlow } from "./SignupFlowContext";
 import { SignupProgress } from "./SignupProgress";
 import type { SignupStackParamList } from "./signupNavigation";
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingBottom: 120 },
   title: {
     fontSize: 36,
-    fontWeight: "400",
+    fontFamily: Fonts.title,
     color: "#201e1e",
     lineHeight: 38,
     marginTop: 16,
@@ -104,7 +105,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   cardOn: { borderColor: "#b78a49" },
-  cardLabel: { fontSize: 16, fontWeight: "600", color: "#201e1e" },
+  cardLabel: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: "#201e1e" },
   radio: {
     width: 24,
     height: 24,
@@ -134,5 +135,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   continueOff: { opacity: 0.45 },
-  continueTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  continueTxt: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
 });

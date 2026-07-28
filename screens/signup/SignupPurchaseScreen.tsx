@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RemoteIcon } from "../../components/RemoteIcon";
 import { webAsset } from "../../constants/webOrigin";
+import { Fonts } from "../../constants/typography";
 import { useSignupFlow } from "./SignupFlowContext";
 import { SignupProgress } from "./SignupProgress";
 import type { SignupStackParamList } from "./signupNavigation";
@@ -12,29 +13,28 @@ import type { SignupStackParamList } from "./signupNavigation";
 const OPTIONS = [
   {
     id: "nano-clear-website",
-    apiId: "nano-clear-website",
-    label: "NANO CLEAR",
-    sub: "NANO CLEAR OFFICIAL WEBSITE",
+    apiId: "nano-clear-website" as const,
+    label: "Nano Clear Official Website",
     featured: true,
     img: webAsset("/brand-logos/screenshot-2025-05-14-at-23-31-12-2.png"),
   },
   {
     id: "amazon",
-    apiId: "amazon",
+    apiId: "amazon" as const,
     label: "Amazon",
     featured: false,
     img: webAsset("/brand-logos/social-1.svg"),
   },
   {
     id: "physical",
-    apiId: "physical",
-    label: "Physical\nLocation",
+    apiId: "physical" as const,
+    label: "Store",
     featured: false,
     img: webAsset("/brand-logos/store-1.svg"),
   },
   {
     id: "gift",
-    apiId: "gift",
+    apiId: "gift" as const,
     label: "Gift",
     featured: false,
     img: webAsset("/brand-logos/vector-1.svg"),
@@ -46,19 +46,24 @@ type Props = NativeStackScreenProps<SignupStackParamList, "SignupPurchase">;
 export function SignupPurchaseScreen({ navigation }: Props) {
   const { purchaseOption, setPurchaseOption } = useSignupFlow();
 
+  const onSkip = () => {
+    setPurchaseOption(null);
+    navigation.navigate("SignupProfile");
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.topBar}>
         <Pressable onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={26} color="#201e1e" />
         </Pressable>
-        <SignupProgress step={2} />
+        <SignupProgress step={1} />
         <View style={styles.spacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>
-          Where did you purchase{"\n"}your Nano Clear Kit?
+          {"Where did you purchase\nyour Nano Clear?"}
         </Text>
 
         <Pressable
@@ -68,8 +73,8 @@ export function SignupPurchaseScreen({ navigation }: Props) {
           ]}
           onPress={() => setPurchaseOption(OPTIONS[0].apiId)}
         >
-          <Text style={styles.featuredTitle}>{OPTIONS[0].label}</Text>
-          <Text style={styles.featuredSub}>{OPTIONS[0].sub}</Text>
+          <RemoteIcon uri={OPTIONS[0].img} width={167} height={20} />
+          <Text style={styles.featuredLabel}>{OPTIONS[0].label}</Text>
         </Pressable>
 
         <View style={styles.row3}>
@@ -87,6 +92,23 @@ export function SignupPurchaseScreen({ navigation }: Props) {
             );
           })}
         </View>
+
+        <View style={styles.orWrap}>
+          <View style={styles.orLine} />
+          <Text style={styles.orTxt}>Or</Text>
+          <View style={styles.orLine} />
+        </View>
+
+        <Text style={styles.skipRow}>
+          <Text style={styles.skipMuted}>{"Don't have a Nano Clear Product? "}</Text>
+          <Text
+            accessibilityRole="button"
+            onPress={onSkip}
+            style={styles.skipLink}
+          >
+            Skip this step
+          </Text>
+        </Text>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -113,14 +135,13 @@ const styles = StyleSheet.create({
   },
   backBtn: { width: 40, height: 40, justifyContent: "center" },
   spacer: { width: 40 },
-  body: { paddingHorizontal: 24, paddingBottom: 120 },
+  body: { paddingHorizontal: 24, paddingBottom: 120, paddingTop: 16 },
   title: {
-    fontSize: 30,
-    fontWeight: "400",
+    fontSize: 34,
+    fontFamily: Fonts.title,
     color: "#201e1e",
-    lineHeight: 34,
-    marginTop: 16,
-    marginBottom: 24,
+    lineHeight: 36,
+    marginBottom: 28,
   },
   featured: {
     borderRadius: 14,
@@ -130,7 +151,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 22,
     paddingHorizontal: 16,
-    marginBottom: 20,
+    gap: 10,
+    marginBottom: 16,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
@@ -138,20 +160,16 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   featuredOn: { borderColor: "#b3874a", backgroundColor: "#fdf8f1" },
-  featuredTitle: { fontSize: 26, fontWeight: "300", letterSpacing: 1.2, color: "#000" },
-  featuredSub: {
-    marginTop: 8,
+  featuredLabel: {
     fontSize: 12,
-    fontWeight: "300",
     color: "#000",
     textAlign: "center",
-    letterSpacing: 0.6,
   },
   row3: { flexDirection: "row", gap: 10, justifyContent: "space-between" },
   small: {
     flex: 1,
-    minHeight: 88,
-    borderRadius: 10,
+    minHeight: 75,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#1717171a",
     backgroundColor: "#fff",
@@ -169,11 +187,34 @@ const styles = StyleSheet.create({
   smallOn: { borderColor: "#b3874a", backgroundColor: "#fdf8f1" },
   smallLbl: {
     fontSize: 11,
-    fontWeight: "500",
+    fontFamily: Fonts.bodyMedium,
     color: "#000",
     textAlign: "center",
     lineHeight: 14,
   },
+  orWrap: {
+    marginTop: 28,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  orLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#1717171a",
+  },
+  orTxt: {
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: "#717182",
+  },
+  skipRow: {
+    marginTop: 16,
+    textAlign: "center",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  skipMuted: { color: "#717182" },
+  skipLink: { color: "#ba9156", fontFamily: Fonts.bodyMedium },
   footer: {
     position: "absolute",
     left: 0,
@@ -190,7 +231,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#ba9156",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#ba9156",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  continueOff: { opacity: 0.45 },
-  continueTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  continueOff: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
+  continueTxt: { color: "#fff", fontSize: 16, fontFamily: Fonts.bodyMedium },
 });

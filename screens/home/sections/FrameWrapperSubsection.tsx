@@ -1,6 +1,7 @@
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { images } from "../../../constants/images";
 import { RemoteIcon } from "../../../components/RemoteIcon";
+import { Fonts } from "../../../constants/typography";
 
 const watchCards = [
   {
@@ -50,7 +51,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 15,
     lineHeight: 30,
-    fontWeight: "500",
+    fontFamily: Fonts.titleMedium,
     color: "#023f3c",
   },
   subRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },

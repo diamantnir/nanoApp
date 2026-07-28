@@ -1,4 +1,5 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Fonts } from "../constants/typography";
 import {
   Animated,
   Image,
@@ -14,14 +15,12 @@ import {
   FillLayer,
   LineLayer,
   MapView,
+  MarkerView,
   PointAnnotation,
   ShapeSource,
 } from "@rnmapbox/maps";
 import type { ComponentRef } from "react";
-import {
-  BACKEND_PIN_HALO_RADIUS_METERS,
-  USER_ZONE_RADIUS_METERS,
-} from "../constants/mapZones";
+import { USER_ZONE_RADIUS_METERS } from "../constants/mapZones";
 import { images } from "../constants/images";
 import { LONDON_CENTER } from "../constants/londonMapMarkers";
 import { MAPBOX_STYLE } from "../constants/mapboxStyles";
@@ -41,12 +40,24 @@ type Props = {
   userMarkerCoordinate: [number, number];
   /** When true, user zone + rings use risk (red) styling */
   userInRiskZone?: boolean;
+  /** Area/city name shown under the user puck when in a risk zone */
+  userRiskZoneName?: string | null;
+  /** Real place name under the puck when not in a risk zone (e.g. "Tel Aviv") */
+  userLocationLabel?: string | null;
+  /** When false, hide only the under-puck label (rings stay). */
+  showUserLocationLabel?: boolean;
   zoomLevel?: number;
   height?: number;
   showUserMarker?: boolean;
   userMarkerImageUri?: string;
   /** Red pins (search + catalog + demo): open city-risk popup instead of the inline sheet */
   onCityRiskPinPress?: (marker: MapMarker) => void;
+  /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
+  onMapUserInteraction?: () => void;
+  /** Draw the large geospatial accuracy disk under the user puck */
+  showUserZoneDisk?: boolean;
+  /** Shift map center upward so the user puck stays above overlays (e.g. bottom sheet). */
+  cameraPaddingBottom?: number;
 };
 
 type DetailState =
@@ -71,6 +82,70 @@ function isBackendPin(m: MapMarker): boolean {
   return m.kind === "risk-city" || m.kind === "london-demo";
 }
 
+type RiskPalette = {
+  fillColor: string;
+  fillOutlineColor: string;
+  lineColor: string;
+  dotColor: string;
+  textColorDark: string;
+  textColorLight: string;
+  /** Geospatial radius for the halo circle polygon */
+  haloRadiusMeters: number;
+  /** Pill border color */
+  pillBorderColor: string;
+  /** Pill background */
+  pillBg: string;
+};
+
+function riskColors(score: number | undefined): RiskPalette {
+  const s = score ?? 100;
+  if (s > 60) {
+    return {
+      fillColor: "rgba(251, 44, 54, 0.10)",
+      fillOutlineColor: "rgba(251, 44, 54, 0.20)",
+      lineColor: "rgba(251, 44, 54, 0.50)",
+      dotColor: "#FB2C36",
+      textColorDark: "#fecaca",
+      textColorLight: "#b91c1c",
+      haloRadiusMeters: 600,
+      pillBorderColor: "rgba(251, 44, 54, 0.67)",
+      pillBg: "#053A38",
+    };
+  }
+  if (s >= 40) {
+    return {
+      fillColor: "rgba(186, 145, 86, 0.12)",
+      fillOutlineColor: "rgba(186, 145, 86, 0.20)",
+      lineColor: "rgba(186, 145, 86, 0.45)",
+      dotColor: "#f97316",
+      textColorDark: "#fed7aa",
+      textColorLight: "#c2410c",
+      haloRadiusMeters: 420,
+      pillBorderColor: "rgba(249, 115, 22, 0.60)",
+      pillBg: "#053A38",
+    };
+  }
+  return {
+    fillColor: "rgba(186, 145, 86, 0.15)",
+    fillOutlineColor: "rgba(186, 145, 86, 0.20)",
+    lineColor: "rgba(186, 145, 86, 0.40)",
+    dotColor: "#16a34a",
+    textColorDark: "#bbf7d0",
+    textColorLight: "#15803d",
+    haloRadiusMeters: 300,
+    pillBorderColor: "rgba(230, 230, 230, 0.30)",
+    pillBg: "#023F3C",
+  };
+}
+
+const USER_OUTER_SIZE = 110;
+/** Vertical center of the watch disc within the marker stack */
+const USER_DISC_ANCHOR_Y = USER_OUTER_SIZE / 2;
+const USER_LABEL_MARGIN_TOP = -10;
+const USER_LABEL_PILL_HEIGHT = 34;
+const USER_MARKER_STACK_HEIGHT =
+  USER_OUTER_SIZE + USER_LABEL_MARGIN_TOP + USER_LABEL_PILL_HEIGHT;
+
 function isCityRiskPopupPin(m: MapMarker): boolean {
   return (
     m.kind === "mapbox-geocode" || m.kind === "risk-city" || m.kind === "london-demo"
@@ -87,15 +162,31 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
     center = LONDON_CENTER,
     userMarkerCoordinate,
     userInRiskZone = false,
+    userRiskZoneName = null,
+    userLocationLabel = null,
+    showUserLocationLabel = true,
     zoomLevel = 13,
     height,
     showUserMarker = true,
     userMarkerImageUri,
     onCityRiskPinPress,
+    onMapUserInteraction,
+    showUserZoneDisk = false,
+    cameraPaddingBottom = 0,
   },
   ref,
 ) {
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
+
+  const cameraPadding = useMemo(
+    () => ({
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: cameraPaddingBottom,
+    }),
+    [cameraPaddingBottom],
+  );
 
   useImperativeHandle(
     ref,
@@ -104,12 +195,13 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
         cameraRef.current?.setCamera({
           centerCoordinate: coordinate,
           zoomLevel: z,
+          padding: cameraPadding,
           animationDuration: 650,
           animationMode: "flyTo",
         });
       },
     }),
-    [zoomLevel],
+    [zoomLevel, cameraPadding],
   );
   const styleURL = variant === "dark" ? MAPBOX_STYLE.dark : MAPBOX_STYLE.light;
   const pinTextStyle =
@@ -126,6 +218,15 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
   const userZoneGeo = useMemo(
     () => circlePolygon(userMarkerCoordinate, USER_ZONE_RADIUS_METERS),
     [userMarkerCoordinate],
+  );
+
+  const handleRegionDidChange = useCallback(
+    (feature: GeoJSON.Feature<GeoJSON.Point, { isUserInteraction?: boolean }>) => {
+      if (feature.properties?.isUserInteraction) {
+        onMapUserInteraction?.();
+      }
+    },
+    [onMapUserInteraction],
   );
 
   const geoPulse = useRef(new Animated.Value(1)).current;
@@ -248,6 +349,7 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
         pitchEnabled
         scrollEnabled
         zoomEnabled
+        onRegionDidChange={handleRegionDidChange}
       >
         {geocodeMarkers.map((m) => {
           const safe = m.id.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -302,7 +404,8 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
         })}
         {backendPinMarkers.map((m) => {
           const safe = m.id.replace(/[^a-zA-Z0-9_-]/g, "_");
-          const disk = circlePolygon(m.coordinate, BACKEND_PIN_HALO_RADIUS_METERS);
+          const pal = riskColors(m.riskScore);
+          const disk = circlePolygon(m.coordinate, pal.haloRadiusMeters);
           const ring = disk.coordinates[0];
           return (
             <Fragment key={`backend-halo-${safe}`}>
@@ -310,11 +413,13 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
                 id={`bk-${safe}-disk`}
                 shape={{ type: "Feature", properties: {}, geometry: disk }}
               >
+                {/* Only show halo when zoomed in — hides giant circles at low zoom */}
                 <FillLayer
                   id={`bk-${safe}-fill`}
+                  minZoomLevel={12}
                   style={{
-                    fillColor: "rgba(220, 38, 38, 0.11)",
-                    fillOutlineColor: "rgba(248, 113, 113, 0.55)",
+                    fillColor: pal.fillColor,
+                    fillOutlineColor: pal.fillOutlineColor,
                   }}
                 />
               </ShapeSource>
@@ -328,8 +433,9 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
               >
                 <LineLayer
                   id={`bk-${safe}-line`}
+                  minZoomLevel={12}
                   style={{
-                    lineColor: "rgba(239, 68, 68, 0.65)",
+                    lineColor: pal.lineColor,
                     lineWidth: 1.6,
                     lineDasharray: [1.2, 2.4],
                   }}
@@ -338,7 +444,7 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
             </Fragment>
           );
         })}
-        {showUserMarker ? (
+        {showUserMarker && showUserZoneDisk ? (
           <ShapeSource
             id="user-zone-disk"
             shape={{ type: "Feature", properties: {}, geometry: userZoneGeo }}
@@ -363,89 +469,150 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
           ref={cameraRef}
           centerCoordinate={center}
           zoomLevel={zoomLevel}
+          padding={cameraPadding}
           animationDuration={560}
           animationMode="flyTo"
         />
-        {markers.map((m) => {
-          const isGeocode = m.kind === "mapbox-geocode";
-          const backend = isBackendPin(m);
-          const labelStyle = isGeocode
-            ? variant === "dark"
-              ? styles.pinTextGeocodeDark
-              : styles.pinTextGeocodeLight
-            : backend
-              ? variant === "dark"
-                ? styles.pinTextBackendDark
-                : styles.pinTextBackendLight
-              : pinTextStyle;
+        {/* ── Non-backend markers: geocode + demo pins via PointAnnotation ── */}
+        {markers
+          .filter((m) => !isBackendPin(m))
+          .map((m) => {
+            const isGeocode = m.kind === "mapbox-geocode";
+            return (
+              <PointAnnotation
+                key={m.id}
+                id={`pin-${m.id}`}
+                coordinate={m.coordinate}
+                anchor={{ x: 0.5, y: isGeocode ? 0.92 : 0 }}
+                onSelected={() => {
+                  if (isCityRiskPopupPin(m) && onCityRiskPinPress) {
+                    onCityRiskPinPress(m);
+                    return;
+                  }
+                  setDetail({ mode: "marker", marker: m });
+                }}
+              >
+                <View style={styles.annotation} collapsable={false}>
+                  {isGeocode ? (
+                    <>
+                      <Animated.View style={[styles.geoPulseWrap, { opacity: geoPulse }]}>
+                        <View style={styles.pinGeocodeHalo} />
+                        <View style={styles.pinGeocodeDisc} />
+                      </Animated.View>
+                      <Text
+                        style={variant === "dark" ? styles.pinTextGeocodeDark : styles.pinTextGeocodeLight}
+                        numberOfLines={2}
+                      >
+                        {m.label}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <View
+                        style={[
+                          styles.pinHead,
+                          variant === "dark" ? styles.pinHeadDark : styles.pinHeadLight,
+                        ]}
+                      />
+                      <Text style={pinTextStyle} numberOfLines={2}>
+                        {m.label}
+                      </Text>
+                    </>
+                  )}
+                </View>
+              </PointAnnotation>
+            );
+          })}
+
+        {/* ── Backend risk-city pins: MarkerView so the pill renders reliably ── */}
+        {backendPinMarkers.map((m) => {
+          const pal = riskColors(m.riskScore);
           return (
-            <PointAnnotation
+            <MarkerView
               key={m.id}
-              id={`pin-${m.id}`}
               coordinate={m.coordinate}
-              anchor={{ x: 0.5, y: isGeocode ? 0.92 : 0 }}
-              onSelected={() => {
-                if (isCityRiskPopupPin(m) && onCityRiskPinPress) {
-                  onCityRiskPinPress(m);
-                  return;
-                }
-                setDetail({ mode: "marker", marker: m });
-              }}
+              anchor={{ x: 0.5, y: 0.5 }}
+              allowOverlap
+              allowOverlapWithPuck
             >
-              <View style={styles.annotation}>
-                {isGeocode ? (
-                  <Animated.View style={[styles.geoPulseWrap, { opacity: geoPulse }]}>
-                    <View style={styles.pinGeocodeHalo} />
-                    <View style={styles.pinGeocodeDisc} />
-                  </Animated.View>
-                ) : (
-                  <View
-                    style={[
-                      styles.pinHead,
-                      backend
-                        ? styles.pinHeadBackend
-                        : variant === "dark"
-                          ? styles.pinHeadDark
-                          : styles.pinHeadLight,
-                    ]}
-                  />
-                )}
-                <Text style={labelStyle} numberOfLines={2}>
-                  {m.label}
-                </Text>
-              </View>
-            </PointAnnotation>
+              <Pressable
+                onPress={() => {
+                  if (onCityRiskPinPress) onCityRiskPinPress(m);
+                  else setDetail({ mode: "marker", marker: m });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={m.label}
+              >
+                <View
+                  collapsable={false}
+                  style={[
+                    styles.pinPill,
+                    { borderColor: pal.pillBorderColor, backgroundColor: pal.pillBg },
+                  ]}
+                >
+                  <View style={[styles.pinPillDot, { backgroundColor: pal.dotColor }]} />
+                  <Text style={styles.pinPillText} numberOfLines={1}>
+                    {m.label}
+                  </Text>
+                </View>
+              </Pressable>
+            </MarkerView>
           );
         })}
         {showUserMarker ? (
-          <PointAnnotation
-            id="user-center"
+          <MarkerView
             coordinate={userMarkerCoordinate}
-            anchor={{ x: 0.5, y: 0.65 }}
-            onSelected={() =>
-              setDetail({ mode: "user", coordinate: userMarkerCoordinate })
-            }
+            anchor={{
+              x: 0.5,
+              // Keep the watch disc centered on GPS; label hangs below when visible.
+              y: showUserLocationLabel
+                ? USER_DISC_ANCHOR_Y / USER_MARKER_STACK_HEIGHT
+                : 0.5,
+            }}
+            allowOverlap
+            allowOverlapWithPuck
           >
-            <View
-              collapsable={false}
-              style={variant === "dark" ? styles.userDark : styles.userLight}
+            <Pressable
+              onPress={() =>
+                setDetail({ mode: "user", coordinate: userMarkerCoordinate })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Your location"
             >
-              <View
-                style={[styles.userOuter, userInRiskZone && styles.userOuterRisk]}
-              >
-                <View style={styles.userInnerDisc}>
-                  <View style={styles.userWatchShadowWrap}>
-                    <Image
-                      key={userMarkerImageUri ?? images.heroWatch}
-                      source={{ uri: userMarkerImageUri ?? images.heroWatch }}
-                      style={styles.userWatchImg}
-                      resizeMode="contain"
-                    />
+              <View collapsable={false} style={styles.userMarkerWrap}>
+                <View style={[styles.userOuter, userInRiskZone && styles.userOuterRisk]}>
+                  <View style={[styles.userMiddle, userInRiskZone && styles.userMiddleRisk]}>
+                    <View style={styles.userDiscShadow}>
+                      <View style={styles.userInnerDisc}>
+                        <Image
+                          key={userMarkerImageUri ?? images.heroWatch}
+                          source={{ uri: userMarkerImageUri ?? images.heroWatch }}
+                          style={styles.userWatchImg}
+                          resizeMode="cover"
+                        />
+                      </View>
+                    </View>
                   </View>
                 </View>
+                {showUserLocationLabel ? (
+                  <View
+                    style={[
+                      styles.userLocationPill,
+                      userInRiskZone && userRiskZoneName
+                        ? styles.userLocationPillRisk
+                        : null,
+                    ]}
+                  >
+                    <Text style={styles.userLocationPillText} numberOfLines={1}>
+                      {userInRiskZone && userRiskZoneName
+                        ? userRiskZoneName
+                        : userLocationLabel?.trim() || "My location"}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-            </View>
-          </PointAnnotation>
+            </Pressable>
+          </MarkerView>
         ) : null}
       </MapView>
 
@@ -559,6 +726,35 @@ const styles = StyleSheet.create({
   pinHeadDark: { backgroundColor: "#ba9156" },
   pinHeadLight: { backgroundColor: "#c49a6c" },
   pinHeadBackend: { backgroundColor: "#dc2626" },
+  pinPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 92,
+    height: 34,
+    borderRadius: 9999,
+    borderWidth: 1.194,
+    gap: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 15,
+    elevation: 8,
+  },
+  pinPillDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    flexShrink: 0,
+  },
+  pinPillText: {
+    color: "#FFF",
+    fontSize: 11,
+    fontFamily: Fonts.bodyMedium,
+    lineHeight: 16,
+    letterSpacing: 0.2,
+    flexShrink: 1,
+  },
   pinTextDark: {
     marginTop: 4,
     fontSize: 11,
@@ -601,7 +797,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: "#fecaca",
-    fontWeight: "600",
+    fontFamily: Fonts.bodyMedium,
     textAlign: "center",
     maxWidth: 100,
   },
@@ -609,7 +805,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: "#b91c1c",
-    fontWeight: "600",
+    fontFamily: Fonts.bodyMedium,
     textAlign: "center",
     maxWidth: 100,
   },
@@ -617,7 +813,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: "#fecaca",
-    fontWeight: "600",
+    fontFamily: Fonts.bodyMedium,
     textAlign: "center",
     maxWidth: 80,
   },
@@ -625,12 +821,15 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 11,
     color: "#b91c1c",
-    fontWeight: "600",
+    fontFamily: Fonts.bodyMedium,
     textAlign: "center",
     maxWidth: 80,
   },
-  userDark: { alignItems: "center", justifyContent: "center" },
-  userLight: { alignItems: "center", justifyContent: "center" },
+  userMarkerWrap: {
+    width: 110,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   userOuter: {
     width: 110,
     height: 110,
@@ -639,44 +838,72 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  userOuterRisk: {
-    backgroundColor: "rgba(227, 90, 79, 0.22)",
-  },
-  userInnerDisc: {
-    width: 50,
-    height: 50,
+  userOuterRisk: { backgroundColor: "rgba(239, 68, 68, 0.22)" },
+  userMiddle: {
+    width: 68,
+    height: 68,
     borderRadius: 9999,
-    borderWidth: 4,
-    borderColor: "#fff",
-    backgroundColor: "#fff",
+    backgroundColor: "rgba(186, 145, 86, 0.40)",
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
+    flexShrink: 0,
+  },
+  userMiddleRisk: { backgroundColor: "rgba(239, 68, 68, 0.55)" },
+  /** Shadow layer — no overflow:hidden so the drop shadow renders on iOS */
+  userDiscShadow: {
+    borderRadius: 9999,
+    backgroundColor: "#FFF",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.10,
     shadowRadius: 15,
     elevation: 8,
   },
-  userWatchShadowWrap: {
-    width: 33,
-    height: 48,
+  /** Clip layer — overflow:hidden trims the portrait watch image to the pill shape */
+  userInnerDisc: {
+    width: 50,
+    borderRadius: 9999,
+    borderWidth: 4,
+    borderColor: "#FFF",
+    backgroundColor: "#FFF",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 2, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 7,
-    elevation: 4,
+    overflow: "hidden",
+    flexShrink: 0,
   },
   userWatchImg: {
     width: 33,
     height: 57,
-    maxWidth: 33,
-    maxHeight: 57,
-    flexShrink: 0,
-    borderRadius: 2,
-    backgroundColor: "#e5e5e5",
+    backgroundColor: "lightgray",
+  },
+  userLocationPill: {
+    marginTop: USER_LABEL_MARGIN_TOP,
+    width: 111,
+    height: USER_LABEL_PILL_HEIGHT,
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: "#C6A477",
+    backgroundColor: "#1E1E1E",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 9,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  userLocationPillRisk: {
+    borderColor: "#EF4444",
+    backgroundColor: "#141517",
+  },
+  userLocationPillText: {
+    color: "#FFF",
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 13,
+    lineHeight: 16,
+    textAlign: "center",
+    paddingHorizontal: 6,
   },
   modalRoot: {
     flex: 1,
@@ -714,11 +941,11 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginBottom: 8,
   },
-  kindBadgeText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
-  sheetTitle: { fontSize: 22, fontWeight: "600", letterSpacing: 0.2 },
+  kindBadgeText: { fontSize: 10, fontFamily: Fonts.bodyBold, letterSpacing: 0.6 },
+  sheetTitle: { fontSize: 22, fontFamily: Fonts.titleSemiBold, letterSpacing: 0.2 },
   sheetSubtitle: { marginTop: 6, fontSize: 14, lineHeight: 20 },
   closeBtn: { padding: 4 },
-  closeX: { fontSize: 20, fontWeight: "500" },
+  closeX: { fontSize: 20, fontFamily: Fonts.bodyMedium },
   sheetScroll: { maxHeight: 320 },
   sheetScrollContent: { paddingHorizontal: 16, paddingBottom: 8 },
   detailRow: { paddingVertical: 10 },
@@ -726,6 +953,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(128,128,128,0.25)",
   },
-  rowLabel: { fontSize: 11, fontWeight: "600", letterSpacing: 0.8, marginBottom: 4 },
+  rowLabel: { fontSize: 11, fontFamily: Fonts.titleSemiBold, letterSpacing: 0.8, marginBottom: 4 },
   rowValue: { fontSize: 15, lineHeight: 22 },
 });
