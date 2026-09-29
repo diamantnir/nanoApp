@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "nanoApp",
+    "name": "Nano Clear",
     "slug": "nanoapp",
-    "version": "1.1.11",
+    "version": "1.1.16",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/whitelogo.jpeg",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/pass.jpg",
       "resizeMode": "contain",
@@ -23,10 +23,15 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/whitelogo.jpeg",
         "backgroundColor": "#000000"
       },
       "package": "com.nanoapp.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ],
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
@@ -46,7 +51,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/whitelogo.jpeg",
           "color": "#023F3C"
         }
       ]

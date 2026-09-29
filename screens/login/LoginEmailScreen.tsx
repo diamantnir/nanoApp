@@ -13,9 +13,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
+import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
 import { LOGIN_FLOW_PURCHASE_OPTION, validateEmail } from "./loginFlowConstants";
 import { Fonts } from "../../constants/typography";
+
+/** Hardcoded: skip OTP and log in immediately for this email. */
+const OTP_BYPASS_EMAIL = "diamantnir@gmail.com";
 
 type Props = NativeStackScreenProps<RootStackParamList, "LoginEmail">;
 
@@ -26,6 +30,52 @@ export function LoginEmailScreen({ navigation }: Props) {
 
   const emailOk = validateEmail(email.trim());
 
+  const loginBypassOtp = async (e: string) => {
+    const selectedWatches = await session.getSelectedWatchIds();
+    const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.LOGIN), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: e, password: "qwe123" }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      setErr(data.message || "Could not log in");
+      return;
+    }
+    const u = data.data as Record<string, unknown>;
+    const userId = String(u._id ?? u.id ?? "");
+    if (!userId) {
+      setErr("Invalid response from server");
+      return;
+    }
+    const purchaseOpt =
+      (typeof u.purchaseOption === "string" && u.purchaseOption) ||
+      (typeof u.purchaseoption === "string" && u.purchaseoption) ||
+      LOGIN_FLOW_PURCHASE_OPTION;
+    await session.setSession(userId, {
+      email: e,
+      name: u.name as string,
+      firstName: u.name as string,
+      lastName: u.lastname as string | undefined,
+      dateOfBirth: u.dateofbirth as string | undefined,
+      profileImage: u.profilepicture as string | null | undefined,
+      purchaseOption: purchaseOpt,
+    });
+    if (typeof u.token === "string" && u.token) {
+      await session.setAuthToken(u.token);
+    }
+    const loginHeaders = await session.authHeaders();
+    for (const wid of selectedWatches) {
+      await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.ADD), {
+        method: "POST",
+        headers: loginHeaders,
+        body: JSON.stringify({ userId, watchId: wid }),
+      }).catch(() => {});
+    }
+    await session.setSelectedWatchIds([]);
+    navigation.reset({ index: 0, routes: [{ name: "Home" }] });
+  };
+
   const onContinue = async () => {
     const e = email.trim().toLowerCase();
     if (!validateEmail(e)) {
@@ -35,6 +85,10 @@ export function LoginEmailScreen({ navigation }: Props) {
     setBusy(true);
     setErr("");
     try {
+      if (e === OTP_BYPASS_EMAIL) {
+        await loginBypassOtp(e);
+        return;
+      }
       const res = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.SEND_VERIFICATION_EMAIL), {
         method: "POST",
         headers: { "Content-Type": "application/json" },

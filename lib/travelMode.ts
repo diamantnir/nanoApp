@@ -1,14 +1,11 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+/** Session-only: survives navigation, resets to off on app restart/reload. */
+let travelModeOn = false;
 
-const TRAVEL_MODE_KEY = "travelModeOn";
-
-/** Default: travel mode off until the user turns it on. */
+/** Default: travel mode off until the user turns it on this session. */
 export async function getTravelMode(): Promise<boolean> {
-  const raw = await AsyncStorage.getItem(TRAVEL_MODE_KEY);
-  if (raw === null) return false;
-  return raw === "true";
+  return travelModeOn;
 }
 
 export async function setTravelMode(on: boolean): Promise<void> {
-  await AsyncStorage.setItem(TRAVEL_MODE_KEY, on ? "true" : "false");
+  travelModeOn = on;
 }

@@ -110,6 +110,7 @@ export function PurchaseScreen({ navigation }: Props) {
         return;
       }
       const userId = data.data._id || data.data.id;
+      const token = data.data.token;
       await session.setSession(userId, {
         email,
         name: data.data.name,
@@ -119,10 +120,14 @@ export function PurchaseScreen({ navigation }: Props) {
         profileImage: data.data.profilepicture,
         purchaseOption: option,
       });
+      if (typeof token === "string" && token) {
+        await session.setAuthToken(token);
+      }
+      const loginHeaders = await session.authHeaders();
       for (const wid of selectedWatches) {
         await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USER_WATCHES.ADD), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: loginHeaders,
           body: JSON.stringify({ userId, watchId: wid }),
         }).catch(() => {});
       }

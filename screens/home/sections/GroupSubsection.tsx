@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ViewAllChevronIcon } from "../../../components/ViewAllChevronIcon";
 import { LoadingPassImage } from "../../../components/LoadingPassImage";
 import { RemoteIcon } from "../../../components/RemoteIcon";
+import { Colors } from "../../../constants/colors";
 import { Fonts } from "../../../constants/typography";
 import { WatchDetailModal } from "../../../components/WatchDetailModal";
 import { API_CONFIG, buildApiUrl } from "../../../lib/userApi";
@@ -148,6 +149,7 @@ export function GroupSubsection({ navigation, watches, watchesLoading }: Props) 
 const styles = StyleSheet.create({
   section: {
     gap: 8,
+    backgroundColor: Colors.appBackground,
   },
   header: {
     flexDirection: "row",
@@ -186,7 +188,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "#d8d5d0",
-    backgroundColor: "#f8f7f5",
+    backgroundColor: Colors.surface,
     alignItems: "center",
     paddingHorizontal: 8,
     paddingTop: 4,
@@ -217,7 +219,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "#d8d5d0",
-    backgroundColor: "#f8f7f5",
+    backgroundColor: Colors.surface,
     alignItems: "center",
     justifyContent: "center",
     aspectRatio: 0.88,

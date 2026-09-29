@@ -8,6 +8,7 @@ export const API_CONFIG = {
       SEND_VERIFICATION_EMAIL: "/api/users/send-verification-email",
       RESEND_VERIFICATION_EMAIL: "/api/users/resend-verification-email",
       UPDATE: (userId: string) => `/api/users/${userId}`,
+      DELETE: (userId: string) => `/api/users/${userId}`,
     },
     USER_WATCHES: {
       ADD: "/api/user-watches/add",

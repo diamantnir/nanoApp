@@ -4,12 +4,14 @@ import {
   Animated,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { haversineMeters } from "../lib/haversineMeters";
 import {
   Camera,
   FillLayer,
@@ -152,6 +154,24 @@ function isCityRiskPopupPin(m: MapMarker): boolean {
   );
 }
 
+/** MarkerView is expensive on Android — cap visible pill labels near the camera. */
+const ANDROID_MAX_BACKEND_PIN_LABELS = 45;
+
+function nearestBackendPins(
+  markers: MapMarker[],
+  center: [number, number],
+  max: number,
+): MapMarker[] {
+  if (markers.length <= max) return markers;
+  return [...markers]
+    .sort(
+      (a, b) =>
+        haversineMeters(center[0], center[1], a.coordinate[0], a.coordinate[1]) -
+        haversineMeters(center[0], center[1], b.coordinate[0], b.coordinate[1]),
+    )
+    .slice(0, max);
+}
+
 /**
  * Real Mapbox GL map — only loaded when not in Expo Go (see LondonMapboxMap.tsx).
  */
@@ -214,6 +234,37 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
   );
 
   const backendPinMarkers = useMemo(() => markers.filter(isBackendPin), [markers]);
+
+  const labeledBackendPins = useMemo(() => {
+    if (Platform.OS !== "android") return backendPinMarkers;
+    return nearestBackendPins(backendPinMarkers, center, ANDROID_MAX_BACKEND_PIN_LABELS);
+  }, [backendPinMarkers, center]);
+
+  const backendHaloGeo = useMemo(() => {
+    const fillFeatures: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
+    const ringFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+    for (const m of backendPinMarkers) {
+      const pal = riskColors(m.riskScore);
+      const disk = circlePolygon(m.coordinate, pal.haloRadiusMeters);
+      fillFeatures.push({
+        type: "Feature",
+        properties: {
+          fillColor: pal.fillColor,
+          fillOutlineColor: pal.fillOutlineColor,
+        },
+        geometry: disk,
+      });
+      ringFeatures.push({
+        type: "Feature",
+        properties: { lineColor: pal.lineColor },
+        geometry: { type: "LineString", coordinates: disk.coordinates[0]! },
+      });
+    }
+    return {
+      fills: { type: "FeatureCollection" as const, features: fillFeatures },
+      rings: { type: "FeatureCollection" as const, features: ringFeatures },
+    };
+  }, [backendPinMarkers]);
 
   const userZoneGeo = useMemo(
     () => circlePolygon(userMarkerCoordinate, USER_ZONE_RADIUS_METERS),
@@ -402,48 +453,31 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
             </Fragment>
           );
         })}
-        {backendPinMarkers.map((m) => {
-          const safe = m.id.replace(/[^a-zA-Z0-9_-]/g, "_");
-          const pal = riskColors(m.riskScore);
-          const disk = circlePolygon(m.coordinate, pal.haloRadiusMeters);
-          const ring = disk.coordinates[0];
-          return (
-            <Fragment key={`backend-halo-${safe}`}>
-              <ShapeSource
-                id={`bk-${safe}-disk`}
-                shape={{ type: "Feature", properties: {}, geometry: disk }}
-              >
-                {/* Only show halo when zoomed in — hides giant circles at low zoom */}
-                <FillLayer
-                  id={`bk-${safe}-fill`}
-                  minZoomLevel={12}
-                  style={{
-                    fillColor: pal.fillColor,
-                    fillOutlineColor: pal.fillOutlineColor,
-                  }}
-                />
-              </ShapeSource>
-              <ShapeSource
-                id={`bk-${safe}-ring`}
-                shape={{
-                  type: "Feature",
-                  properties: {},
-                  geometry: { type: "LineString", coordinates: ring },
+        {backendHaloGeo.fills.features.length > 0 ? (
+          <>
+            <ShapeSource id="backend-halo-fills" shape={backendHaloGeo.fills}>
+              <FillLayer
+                id="backend-halo-fill"
+                minZoomLevel={12}
+                style={{
+                  fillColor: ["get", "fillColor"],
+                  fillOutlineColor: ["get", "fillOutlineColor"],
                 }}
-              >
-                <LineLayer
-                  id={`bk-${safe}-line`}
-                  minZoomLevel={12}
-                  style={{
-                    lineColor: pal.lineColor,
-                    lineWidth: 1.6,
-                    lineDasharray: [1.2, 2.4],
-                  }}
-                />
-              </ShapeSource>
-            </Fragment>
-          );
-        })}
+              />
+            </ShapeSource>
+            <ShapeSource id="backend-halo-rings" shape={backendHaloGeo.rings}>
+              <LineLayer
+                id="backend-halo-ring"
+                minZoomLevel={12}
+                style={{
+                  lineColor: ["get", "lineColor"],
+                  lineWidth: 1.6,
+                  lineDasharray: [1.2, 2.4],
+                }}
+              />
+            </ShapeSource>
+          </>
+        ) : null}
         {showUserMarker && showUserZoneDisk ? (
           <ShapeSource
             id="user-zone-disk"
@@ -525,8 +559,47 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
           })}
 
         {/* ── Backend risk-city pins: MarkerView so the pill renders reliably ── */}
-        {backendPinMarkers.map((m) => {
+        {labeledBackendPins.map((m) => {
           const pal = riskColors(m.riskScore);
+          const pill = (
+            <Pressable
+              onPress={() => {
+                if (onCityRiskPinPress) onCityRiskPinPress(m);
+                else setDetail({ mode: "marker", marker: m });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={m.label}
+            >
+              <View
+                collapsable={false}
+                style={[
+                  styles.pinPill,
+                  { borderColor: pal.pillBorderColor, backgroundColor: pal.pillBg },
+                ]}
+              >
+                <View style={[styles.pinPillDot, { backgroundColor: pal.dotColor }]} />
+                <Text style={styles.pinPillText} numberOfLines={1}>
+                  {m.label}
+                </Text>
+              </View>
+            </Pressable>
+          );
+          if (Platform.OS === "android") {
+            return (
+              <PointAnnotation
+                key={m.id}
+                id={`bk-pill-${m.id}`}
+                coordinate={m.coordinate}
+                anchor={{ x: 0.5, y: 0.5 }}
+                onSelected={() => {
+                  if (onCityRiskPinPress) onCityRiskPinPress(m);
+                  else setDetail({ mode: "marker", marker: m });
+                }}
+              >
+                <View collapsable={false}>{pill}</View>
+              </PointAnnotation>
+            );
+          }
           return (
             <MarkerView
               key={m.id}
@@ -535,84 +608,82 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
               allowOverlap
               allowOverlapWithPuck
             >
-              <Pressable
-                onPress={() => {
-                  if (onCityRiskPinPress) onCityRiskPinPress(m);
-                  else setDetail({ mode: "marker", marker: m });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={m.label}
-              >
-                <View
-                  collapsable={false}
-                  style={[
-                    styles.pinPill,
-                    { borderColor: pal.pillBorderColor, backgroundColor: pal.pillBg },
-                  ]}
-                >
-                  <View style={[styles.pinPillDot, { backgroundColor: pal.dotColor }]} />
-                  <Text style={styles.pinPillText} numberOfLines={1}>
-                    {m.label}
-                  </Text>
-                </View>
-              </Pressable>
+              {pill}
             </MarkerView>
           );
         })}
         {showUserMarker ? (
-          <MarkerView
-            coordinate={userMarkerCoordinate}
-            anchor={{
-              x: 0.5,
-              // Keep the watch disc centered on GPS; label hangs below when visible.
-              y: showUserLocationLabel
-                ? USER_DISC_ANCHOR_Y / USER_MARKER_STACK_HEIGHT
-                : 0.5,
-            }}
-            allowOverlap
-            allowOverlapWithPuck
-          >
-            <Pressable
-              onPress={() =>
-                setDetail({ mode: "user", coordinate: userMarkerCoordinate })
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Your location"
-            >
-              <View collapsable={false} style={styles.userMarkerWrap}>
-                <View style={[styles.userOuter, userInRiskZone && styles.userOuterRisk]}>
-                  <View style={[styles.userMiddle, userInRiskZone && styles.userMiddleRisk]}>
-                    <View style={styles.userDiscShadow}>
-                      <View style={styles.userInnerDisc}>
-                        <Image
-                          key={userMarkerImageUri ?? images.heroWatch}
-                          source={{ uri: userMarkerImageUri ?? images.heroWatch }}
-                          style={styles.userWatchImg}
-                          resizeMode="cover"
-                        />
+          (() => {
+            const userPuck = (
+              <Pressable
+                onPress={() =>
+                  setDetail({ mode: "user", coordinate: userMarkerCoordinate })
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Your location"
+              >
+                <View collapsable={false} style={styles.userMarkerWrap}>
+                  <View style={[styles.userOuter, userInRiskZone && styles.userOuterRisk]}>
+                    <View style={[styles.userMiddle, userInRiskZone && styles.userMiddleRisk]}>
+                      <View style={styles.userDiscShadow}>
+                        <View style={styles.userInnerDisc}>
+                          <Image
+                            key={userMarkerImageUri ?? images.heroWatch}
+                            source={{ uri: userMarkerImageUri ?? images.heroWatch }}
+                            style={styles.userWatchImg}
+                            resizeMode="cover"
+                          />
+                        </View>
                       </View>
                     </View>
                   </View>
+                  {showUserLocationLabel ? (
+                    <View
+                      style={[
+                        styles.userLocationPill,
+                        userInRiskZone && userRiskZoneName
+                          ? styles.userLocationPillRisk
+                          : null,
+                      ]}
+                    >
+                      <Text style={styles.userLocationPillText} numberOfLines={1}>
+                        {userInRiskZone && userRiskZoneName
+                          ? userRiskZoneName
+                          : userLocationLabel?.trim() || "My location"}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
-                {showUserLocationLabel ? (
-                  <View
-                    style={[
-                      styles.userLocationPill,
-                      userInRiskZone && userRiskZoneName
-                        ? styles.userLocationPillRisk
-                        : null,
-                    ]}
-                  >
-                    <Text style={styles.userLocationPillText} numberOfLines={1}>
-                      {userInRiskZone && userRiskZoneName
-                        ? userRiskZoneName
-                        : userLocationLabel?.trim() || "My location"}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </Pressable>
-          </MarkerView>
+              </Pressable>
+            );
+            const anchorY = showUserLocationLabel
+              ? USER_DISC_ANCHOR_Y / USER_MARKER_STACK_HEIGHT
+              : 0.5;
+            if (Platform.OS === "android") {
+              return (
+                <PointAnnotation
+                  id="user-location-puck"
+                  coordinate={userMarkerCoordinate}
+                  anchor={{ x: 0.5, y: anchorY }}
+                  onSelected={() =>
+                    setDetail({ mode: "user", coordinate: userMarkerCoordinate })
+                  }
+                >
+                  <View collapsable={false}>{userPuck}</View>
+                </PointAnnotation>
+              );
+            }
+            return (
+              <MarkerView
+                coordinate={userMarkerCoordinate}
+                anchor={{ x: 0.5, y: anchorY }}
+                allowOverlap
+                allowOverlapWithPuck
+              >
+                {userPuck}
+              </MarkerView>
+            );
+          })()
         ) : null}
       </MapView>
 
@@ -874,7 +945,7 @@ const styles = StyleSheet.create({
   userWatchImg: {
     width: 33,
     height: 57,
-    backgroundColor: "lightgray",
+    backgroundColor: "#FFF",
   },
   userLocationPill: {
     marginTop: USER_LABEL_MARGIN_TOP,

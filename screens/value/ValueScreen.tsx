@@ -17,6 +17,7 @@ import Svg, { ClipPath, Defs, G, Path, Rect } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "../../components/AppHeader";
 import { BottomNavBar } from "../../components/BottomNavBar";
+import { Colors } from "../../constants/colors";
 import { webAsset } from "../../constants/webOrigin";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
@@ -182,7 +183,7 @@ export function ValueScreen({ navigation }: Props) {
           <View style={styles.currencyRow}>
               <UsaFlagIcon />
               <Text style={styles.currencyTxt}>US Dollar</Text>
-              <Ionicons name="chevron-forward" size={14} color="#383838" />
+
             </View>
 
             <View style={styles.totalAmtRow}>
@@ -292,7 +293,7 @@ export function ValueScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#fcfcfc" },
+  safe: { flex: 1, backgroundColor: Colors.appBackground },
   body: { padding: 24, paddingBottom: 120 },
 
   pageTitle: {

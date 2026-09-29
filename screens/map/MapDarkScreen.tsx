@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  InteractionManager,
   Modal,
   PanResponder,
   Platform,
@@ -56,6 +57,7 @@ import {
   type MapFiltersState,
 } from "../../lib/mapFilters";
 import { haversineMeters } from "../../lib/haversineMeters";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useTopWatchMapMarkerImage } from "../../hooks/useTopWatchMapMarkerImage";
 import type { MapMarker } from "../../types/mapMarker";
 import * as session from "../../lib/session";
@@ -161,6 +163,17 @@ export function MapDarkScreen({ navigation }: Props) {
   }, [mapFocus, mapCenter]);
   const userLng = mapCenter[0];
   const userLat = mapCenter[1];
+  const debouncedCameraLng = useDebouncedValue(mapCameraCenter[0], 450);
+  const debouncedCameraLat = useDebouncedValue(mapCameraCenter[1], 450);
+  const debouncedUserLng = useDebouncedValue(userLng, 450);
+  const debouncedUserLat = useDebouncedValue(userLat, 450);
+  const [mapMountReady, setMapMountReady] = useState(Platform.OS !== "android");
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const task = InteractionManager.runAfterInteractions(() => setMapMountReady(true));
+    return () => task.cancel();
+  }, []);
 
   const { height: SCREEN_H } = useWindowDimensions();
   const SHEET_H = SCREEN_H * 0.82;
@@ -222,22 +235,18 @@ export function MapDarkScreen({ navigation }: Props) {
     [riskCities, mapFilters],
   );
 
-  const mapVisibleRiskCities = useMemo(
-    () =>
-      filteredRiskCities.filter(
-        (c) => cityRiskTier(cityAvgRisk(c)) === locationFilter,
-      ),
-    [filteredRiskCities, locationFilter],
-  );
-
-  const filteredRiskMarkers = useMemo(
-    () => riskCitiesToMapMarkers(mapVisibleRiskCities),
-    [mapVisibleRiskCities],
+  /** Map always shows every risk location; tier/popup filters apply to the sheet list only. */
+  const allRiskMarkers = useMemo(
+    () => riskCitiesToMapMarkers(riskCities),
+    [riskCities],
   );
 
   const filterMatchCount = useMemo(
-    () => filteredRiskMarkers.length,
-    [filteredRiskMarkers],
+    () =>
+      filteredRiskCities.filter(
+        (c) => cityRiskTier(cityAvgRisk(c)) === locationFilter,
+      ).length,
+    [filteredRiskCities, locationFilter],
   );
 
   const filterLocationOptions = useMemo(
@@ -452,9 +461,9 @@ export function MapDarkScreen({ navigation }: Props) {
   }, []);
 
   const markers = useMemo(() => {
-    if (riskLoaded) return filteredRiskMarkers;
+    if (riskLoaded) return allRiskMarkers;
     return fallbackMarkers;
-  }, [riskLoaded, filteredRiskMarkers, fallbackMarkers]);
+  }, [riskLoaded, allRiskMarkers, fallbackMarkers]);
   const defaultZoom = useMemo(() => (coordinate ? 15 : 13), [coordinate]);
   const [zoomLevel, setZoomLevel] = useState(defaultZoom);
 
@@ -516,8 +525,8 @@ export function MapDarkScreen({ navigation }: Props) {
       return;
     }
     let cancelled = false;
-    const lon = mapCameraCenter[0];
-    const lat = mapCameraCenter[1];
+    const lon = debouncedCameraLng;
+    const lat = debouncedCameraLat;
     (async () => {
       const r = await getGeocodeReverse(lon, lat, "en");
       if (cancelled) return;
@@ -539,12 +548,12 @@ export function MapDarkScreen({ navigation }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [status, mapCameraCenter[0], mapCameraCenter[1], locMessage]);
+  }, [status, debouncedCameraLng, debouncedCameraLat, locMessage]);
 
   /** Resolve a short city/place name for the under-puck label from the user's actual position. */
   useEffect(() => {
     let cancelled = false;
-    if (!Number.isFinite(userLng) || !Number.isFinite(userLat)) {
+    if (!Number.isFinite(debouncedUserLng) || !Number.isFinite(debouncedUserLat)) {
       setUserPlaceLabel(null);
       return;
     }
@@ -552,13 +561,18 @@ export function MapDarkScreen({ navigation }: Props) {
     (async () => {
       // Prefer place/locality; if empty (common), fall back to unfiltered reverse geocode.
       let label: string | null = null;
-      const placeFirst = await getGeocodeReverse(userLng, userLat, "en", GEOCODE_PLACE_LABEL_TYPES);
+      const placeFirst = await getGeocodeReverse(
+        debouncedUserLng,
+        debouncedUserLat,
+        "en",
+        GEOCODE_PLACE_LABEL_TYPES,
+      );
       if (cancelled) return;
       if (placeFirst.success) {
         label = geocodeShortPlaceLabel(placeFirst.data);
       }
       if (!label) {
-        const any = await getGeocodeReverse(userLng, userLat, "en");
+        const any = await getGeocodeReverse(debouncedUserLng, debouncedUserLat, "en");
         if (cancelled) return;
         if (any.success) {
           label = geocodeShortPlaceLabel(any.data) || geocodeFirstFeatureLabel(any.data);
@@ -575,7 +589,7 @@ export function MapDarkScreen({ navigation }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [userLng, userLat]);
+  }, [debouncedUserLng, debouncedUserLat]);
 
   const stripPlaceFallback = useMemo(() => {
     if (!mapAreaLabel) return null;
@@ -627,9 +641,9 @@ export function MapDarkScreen({ navigation }: Props) {
 
   const onCityRiskPinPress = useCallback(
     (marker: MapMarker) => {
-      setCityRiskContext(buildCityRiskMapContext(marker, filteredRiskCities));
+      setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
     },
-    [filteredRiskCities],
+    [riskCities],
   );
 
   const riskZoneNearby = useMemo(
@@ -665,6 +679,12 @@ export function MapDarkScreen({ navigation }: Props) {
 
   useFocusEffect(
     useCallback(() => {
+      if (Platform.OS === "android") {
+        const task = InteractionManager.runAfterInteractions(() => {
+          void ensureRiskZoneNotificationPermissions();
+        });
+        return () => task.cancel();
+      }
       void ensureRiskZoneNotificationPermissions();
     }, []),
   );
@@ -724,21 +744,27 @@ export function MapDarkScreen({ navigation }: Props) {
       </View>
 
       <View style={styles.mapArea}>
-        <LondonMapboxMap
-          ref={mapRef}
-          variant="dark"
-          markers={displayMapMarkers}
-          center={mapCameraCenter}
-          userMarkerCoordinate={mapCenter}
-          userInRiskZone={showTheftZoneAlert}
-          userRiskZoneName={userRiskZoneName}
-          userLocationLabel={resolvedUserLocationLabel}
-          zoomLevel={zoomLevel}
-          showUserMarker
-          userMarkerImageUri={userMarkerImageUri}
-          cameraPaddingBottom={mapCameraPaddingBottom}
-          onCityRiskPinPress={onCityRiskPinPress}
-        />
+        {mapMountReady ? (
+          <LondonMapboxMap
+            ref={mapRef}
+            variant="dark"
+            markers={displayMapMarkers}
+            center={mapCameraCenter}
+            userMarkerCoordinate={mapCenter}
+            userInRiskZone={showTheftZoneAlert}
+            userRiskZoneName={userRiskZoneName}
+            userLocationLabel={resolvedUserLocationLabel}
+            zoomLevel={zoomLevel}
+            showUserMarker
+            userMarkerImageUri={userMarkerImageUri}
+            cameraPaddingBottom={mapCameraPaddingBottom}
+            onCityRiskPinPress={onCityRiskPinPress}
+          />
+        ) : (
+          <View style={styles.mapLoading}>
+            <Text style={styles.mapLoadingText}>Loading map…</Text>
+          </View>
+        )}
         <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
           <LinearGradient
             pointerEvents="none"
@@ -901,7 +927,7 @@ export function MapDarkScreen({ navigation }: Props) {
                       ) ??
                       mapMarkers.find((m) => m.id === `${city.city}::${city.country}`);
                     if (marker) {
-                      setCityRiskContext(buildCityRiskMapContext(marker, filteredRiskCities));
+                      setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
                       mapRef.current?.flyToCenter([city.city_lng, city.city_lat], 13);
                     }
                   }}
@@ -1084,6 +1110,17 @@ const styles = StyleSheet.create({
   apiOkText: { color: "rgba(255,255,255,0.55)", fontSize: 11 },
   apiErrText: { color: "#ff9e9e", fontSize: 11 },
   mapArea: { flex: 1, width: "100%", position: "relative", backgroundColor: "#1c1c1c" },
+  mapLoading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#1c1c1c",
+  },
+  mapLoadingText: {
+    color: "rgba(255,255,255,0.65)",
+    fontFamily: Fonts.body,
+    fontSize: 14,
+  },
   navBarWrap: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20 },
   // Animated wrapper anchored at the collapsed-state position; translateY tracks the sheet
   locateBtnWrap: {

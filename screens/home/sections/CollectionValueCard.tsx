@@ -154,7 +154,7 @@ export function CollectionValueCard({
 
 const WATCH_W = 118;
 const WATCH_H = 208;
-const WATCH_PEEK = 28;
+const WATCH_PEEK = 14;
 
 const styles = StyleSheet.create({
   shell: {
@@ -176,8 +176,8 @@ const styles = StyleSheet.create({
   left: {
     paddingLeft: 20,
     paddingRight: WATCH_W + 20,
-    paddingTop: 20,
-    paddingBottom: 20,
+    paddingTop: 14,
+    paddingBottom: 18,
   },
   labelRow: {
     flexDirection: "row",
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     color: "#FFF",
   },
   valueRow: {
-    marginTop: 12,
+    marginTop: 8,
     overflow: "visible",
   },
   valueInner: {
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   },
   watchImg: {
     position: "absolute",
-    top: 0,
+    top: -20,
     right: 8,
     width: WATCH_W,
     height: WATCH_H,

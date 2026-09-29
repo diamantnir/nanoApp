@@ -1,7 +1,7 @@
 export const Value = (): JSX.Element => {
   return (
     <div
-      className="bg-[#fcfcfc] overflow-hidden w-full min-w-[375px] min-h-[812px] relative"
+      className="bg-[#f4f3f1] overflow-hidden w-full min-w-[375px] min-h-[812px] relative"
       data-model-id="308:978"
     >
       <div className="absolute top-[120px] left-[calc(50.00%_-_160px)] [font-family:'Oswald',Helvetica] font-normal text-[#023f3c] text-[22px] tracking-[0] leading-[30px] whitespace-nowrap">

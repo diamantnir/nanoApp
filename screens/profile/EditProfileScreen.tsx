@@ -13,7 +13,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomNavBar } from "../../components/BottomNavBar";
+import { Colors } from "../../constants/colors";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
+import { resolveMediaUrl } from "../../lib/mediaUrl";
+import { apiErrorMessage, parseApiResponse } from "../../lib/parseApiResponse";
+import { prepareProfileImage } from "../../lib/prepareProfileImage";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
 import { Fonts } from "../../constants/typography";
@@ -44,7 +48,7 @@ export function EditProfileScreen({ navigation }: Props) {
           setDob("");
         }
       }
-      if (d.profileImage?.startsWith("http")) setPreview(d.profileImage);
+      if (d.profileImage) setPreview(resolveMediaUrl(d.profileImage));
     })();
     return () => {
       cancelled = true;
@@ -59,7 +63,9 @@ export function EditProfileScreen({ navigation }: Props) {
     }
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.85,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
     });
     if (!res.canceled && res.assets[0]) {
       setLocalUri(res.assets[0].uri);
@@ -72,39 +78,70 @@ export function EditProfileScreen({ navigation }: Props) {
     if (!userId) return;
     setBusy(true);
     try {
+      const headers = await session.authFormHeaders();
+      if (!headers.Authorization) {
+        Alert.alert("Session expired", "Please log in again to save your profile.");
+        return;
+      }
+
       const form = new FormData();
       form.append("firstName", firstName);
       form.append("lastName", lastName);
       form.append("dateOfBirth", dob);
       form.append("email", email);
+
       if (localUri) {
-        const name = localUri.split("/").pop() || "photo.jpg";
-        const ext = name.split(".").pop()?.toLowerCase();
-        const type = ext === "png" ? "image/png" : "image/jpeg";
-        form.append("profilepicture", { uri: localUri, name, type } as unknown as Blob);
+        const prepared = await prepareProfileImage(localUri);
+        console.log("[profile-upload] client: prepared image", {
+          originalUri: localUri.slice(0, 60),
+          uploadUri: prepared.uri.slice(0, 60),
+          name: prepared.name,
+          type: prepared.type,
+        });
+        form.append("profilepicture", {
+          uri: prepared.uri,
+          name: prepared.name,
+          type: prepared.type,
+        } as unknown as Blob);
       }
-      const response = await fetch(buildApiUrl(API_CONFIG.ENDPOINTS.USERS.UPDATE(userId)), {
+
+      const url = buildApiUrl(API_CONFIG.ENDPOINTS.USERS.UPDATE(userId));
+      console.log("[profile-upload] client: PUT", { url, userId, hasImage: Boolean(localUri) });
+
+      const response = await fetch(url, {
         method: "PUT",
+        headers,
         body: form,
       });
-      const data = await response.json();
+
+      const data = await parseApiResponse(response);
+      console.log("[profile-upload] client: response", {
+        status: response.status,
+        ok: response.ok,
+        success: data.success,
+        message: data.message,
+        profilepicture: data.data?.profilepicture ?? null,
+      });
       if (data.success) {
+        const profilePicture = data.data?.profilepicture as string | undefined;
         const prev = (await session.getUserDataJson()) ?? {};
         await session.setSession(userId, {
           ...prev,
           firstName,
           lastName,
-          name: data.data?.name ?? firstName,
+          name: (data.data?.name as string | undefined) ?? firstName,
           email,
-          dateOfBirth: data.data?.dateofbirth ?? dob,
-          profileImage: data.data?.profilepicture ?? prev.profileImage,
+          dateOfBirth: (data.data?.dateofbirth as string | undefined) ?? dob,
+          profileImage: profilePicture ?? prev.profileImage,
         });
         navigation.goBack();
-      } else {
-        Alert.alert("Error", data.message || "Update failed");
+        return;
       }
-    } catch {
-      Alert.alert("Error", "Network error");
+
+      Alert.alert("Error", apiErrorMessage(data));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      Alert.alert("Error", msg.includes("Network") ? "Could not reach the server. Check your connection and try again." : msg);
     } finally {
       setBusy(false);
     }
@@ -148,7 +185,7 @@ export function EditProfileScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#fcfcfc" },
+  safe: { flex: 1, backgroundColor: Colors.appBackground },
   body: { padding: 20, paddingBottom: 120 },
   backTxt: { fontSize: 16, color: "#282931", marginBottom: 12 },
   title: { fontSize: 22, fontFamily: Fonts.titleBold, color: "#282931", marginBottom: 16 },

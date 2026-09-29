@@ -12,6 +12,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { Colors } from "../constants/colors";
 import { Fonts } from "../constants/typography";
 import * as session from "../lib/session";
+import { resolveMediaUrl } from "../lib/mediaUrl";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -36,7 +37,7 @@ export function AppHeader({ showMenu = true }: Props) {
     (async () => {
       const d = await session.getUserDataJson();
       if (cancelled || !d) return;
-      if (d.profileImage?.startsWith("http")) setProfileImage(d.profileImage);
+      if (d.profileImage) setProfileImage(resolveMediaUrl(d.profileImage));
       if (d.email) setEmailFallback(d.email);
     })();
     return () => {

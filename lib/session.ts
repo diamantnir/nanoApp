@@ -55,6 +55,14 @@ export async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+/** Auth headers for multipart FormData — do not set Content-Type (fetch sets boundary). */
+export async function authFormHeaders(): Promise<Record<string, string>> {
+  const token = await getAuthToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
 export async function clearSession(): Promise<void> {
   await AsyncStorage.multiRemove([K.userId, K.userData, K.selectedWatches, K.showVerificationPopup, K.authToken]);
 }

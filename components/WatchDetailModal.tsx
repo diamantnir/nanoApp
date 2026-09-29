@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ImageSourcePropType,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -39,9 +40,33 @@ type Props = {
 };
 
 // ── Feature card data (mirrors DesignSystem.tsx exactly) ──────────────────────
+const MATTE_SPONGE_ICON_URI = Image.resolveAssetSource(
+  require("../assets/brush-1-1.svg") as number,
+).uri;
+
+const SPRAY_PATHS_ICON_URI = Image.resolveAssetSource(
+  require("../assets/spray-1-1.svg") as number,
+).uri;
+
+const LEATHER_SPRAY_ICON_URI = Image.resolveAssetSource(
+  require("../assets/spray-1-1.svg") as number,
+).uri;
+
+
+
+const GROUP = Image.resolveAssetSource(
+  require("../assets/group.png") as number,
+).uri;
+
+const WATCH = Image.resolveAssetSource(
+  require("../assets/brush-1-1.svg") as number,
+).uri;
+
 type FeatureAsset = {
   subtitle: string;
-  iconUri: string;
+  /** Bundled PNG/JPEG — preferred for local raster assets */
+  iconSource?: ImageSourcePropType;
+  iconUri?: string;
   isSvg: boolean;
   // position within the 130×85 content area
   iconLeft: number;
@@ -60,30 +85,30 @@ type FeatureAsset = {
 const FEATURE_LOOKUP: Record<string, FeatureAsset> = {
   "micro polish": {
     subtitle: "Scratch Removal",
-    iconUri: "https://c.animaapp.com/mq88ylzizBHTfB/img/brush-1-1.svg",
-    isSvg: true,
+    iconSource: require("../assets/Layer_x0020_1.png"),
+    isSvg: false,
     // left: calc(50%-55px)=10, top: calc(50%-36px)≈6
     iconLeft: 10, iconTop: 6, iconW: 37, iconH: 37,
   },
   "matte sponge": {
     subtitle: "Matte Sides",
-    iconUri: "https://c.animaapp.com/mq88ylzizBHTfB/img/brush-1.svg",
+    iconUri: MATTE_SPONGE_ICON_URI,
     isSvg: true,
     iconLeft: 10, iconTop: 6, iconW: 37, iconH: 37,
   },
   "watch spray": {
     subtitle: "Clean The Dirt",
-    iconUri: "https://c.animaapp.com/mq88ylzizBHTfB/img/spray-1-1.svg",
+    iconUri: SPRAY_PATHS_ICON_URI,
     isSvg: true,
     // left:11, top-2 (8px), w:41, h:30
     iconLeft: 11, iconTop: 8, iconW: 41, iconH: 30,
   },
   "leather spray": {
     subtitle: "Leather Strips",
-    iconUri: "https://c.animaapp.com/mq88ylzizBHTfB/img/spray-1.svg",
+    iconUri: LEATHER_SPRAY_ICON_URI,
     isSvg: true,
     iconLeft: 11, iconTop: 9, iconW: 41, iconH: 30,
-    extraIconUri: "https://c.animaapp.com/mq88ylzizBHTfB/img/group.png",
+    extraIconUri: GROUP,
     extraIsSvg: false,
     // left: 35.96%*130≈47, top: calc(50%-37px)≈5, w:29.57%*130≈38, h:39
     extraLeft: 47, extraTop: 5, extraW: 38, extraH: 39,
@@ -121,29 +146,47 @@ function fallbackIcon(name: string): string {
   return "star-outline";
 }
 
+/** "micro polish" → "Micro Polish" (capitalize first letter of each word). */
+function formatFeatureLabel(text: string): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
 // ── FeatureCard: mirrors DesignSystem.tsx FeatureCard exactly ─────────────────
 function FeatureCard({ name }: { name: string }) {
   const asset = lookupFeature(name);
+  const displayName = formatFeatureLabel(name);
+  const displaySubtitle = asset?.subtitle ? formatFeatureLabel(asset.subtitle) : "";
 
   return (
     <View style={fc.card} pointerEvents="none">
       <View style={fc.content}>
         {asset ? (
           <>
-            {asset.isSvg ? (
+            {asset.iconSource ? (
+              <Image
+                source={asset.iconSource}
+                style={[fc.iconAbs, { left: asset.iconLeft, top: asset.iconTop, width: asset.iconW, height: asset.iconH }]}
+                resizeMode="contain"
+              />
+            ) : asset.isSvg && asset.iconUri ? (
               <SvgUri
                 uri={asset.iconUri}
                 width={asset.iconW}
                 height={asset.iconH}
                 style={{ position: "absolute", left: asset.iconLeft, top: asset.iconTop }}
               />
-            ) : (
+            ) : asset.iconUri ? (
               <Image
                 source={{ uri: asset.iconUri }}
                 style={[fc.iconAbs, { left: asset.iconLeft, top: asset.iconTop, width: asset.iconW, height: asset.iconH }]}
                 resizeMode="contain"
               />
-            )}
+            ) : null}
             {asset.extraIconUri && (
               asset.extraIsSvg ? (
                 <SvgUri
@@ -173,9 +216,9 @@ function FeatureCard({ name }: { name: string }) {
         )}
         {/* Text: absolute at left:10 top:42 — exact match to DesignSystem */}
         <View style={fc.textWrap}>
-          <Text style={fc.title} numberOfLines={1}>{name}</Text>
+          <Text style={fc.title} numberOfLines={1}>{displayName}</Text>
           <Text style={fc.subtitle} numberOfLines={1}>
-            {asset?.subtitle ?? ""}
+            {displaySubtitle}
           </Text>
         </View>
       </View>
@@ -522,7 +565,7 @@ export function WatchDetailModal({
   const features = watch.features ?? [];
   const imageSrc = watch.image
     ? { uri: watch.image }
-    : { uri: "https://c.animaapp.com/mq88ylzizBHTfB/img/screenshot-2025-05-29-at-13-32-08-2-3.png" };
+    : { uri: WATCH };
 
   return (
     <Modal visible={visible} animationType="fade" transparent statusBarTranslucent onRequestClose={dismissSheet}>
