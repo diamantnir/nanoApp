@@ -2,16 +2,10 @@
   "expo": {
     "name": "Nano Clear",
     "slug": "nanoapp",
-    "version": "1.1.16",
+    "version": "1.1.19",
     "orientation": "portrait",
     "icon": "./assets/whitelogo.jpeg",
     "userInterfaceStyle": "light",
-    "newArchEnabled": false,
-    "splash": {
-      "image": "./assets/pass.jpg",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nanoclear.app",
@@ -32,7 +26,6 @@
         "ACCESS_FINE_LOCATION",
         "POST_NOTIFICATIONS"
       ],
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -54,7 +47,16 @@
           "icon": "./assets/whitelogo.jpeg",
           "color": "#023F3C"
         }
-      ]
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/pass.jpg",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

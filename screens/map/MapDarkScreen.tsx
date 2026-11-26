@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
-  InteractionManager,
   Modal,
   PanResponder,
   Platform,
@@ -45,6 +44,7 @@ import { TravelModeAlertPopupModal } from "../../components/TravelModeAlertPopup
 import { DARK_MAP_MARKERS, LONDON_CENTER } from "../../constants/londonMapMarkers";
 import { images } from "../../constants/images";
 import { useDeviceLocation } from "../../hooks/useDeviceLocation";
+import { useDealerMarkers } from "../../hooks/useDealerMarkers";
 import { useRiskCityMarkers } from "../../hooks/useRiskCityMarkers";
 import type { RiskCityRow } from "../../api/riskLocationsClient";
 import { riskCitiesToMapMarkers } from "../../api/riskLocationsClient";
@@ -61,7 +61,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useTopWatchMapMarkerImage } from "../../hooks/useTopWatchMapMarkerImage";
 import type { MapMarker } from "../../types/mapMarker";
 import * as session from "../../lib/session";
-import { getTravelMode, setTravelMode } from "../../lib/travelMode";
+import { getTravelMode, mapScreenForTravelMode, setTravelMode } from "../../lib/travelMode";
 import { getNearestRiskPin, getNearestRiskZoneLabel, isUserInRiskZone, type RiskZoneLevel } from "../../lib/mapRiskProximity";
 import {
   ensureRiskZoneNotificationPermissions,
@@ -69,11 +69,26 @@ import {
   notifyRiskZoneExit,
 } from "../../lib/riskZoneNotifications";
 import type { RootStackParamList } from "../../navigation/types";
+import { DealerDetailsModal } from "../../components/DealerDetailsModal";
+import { DealerPopupCard } from "../../components/DealerPopupCard";
 import { Fonts } from "../../constants/typography";
 
-type Props = NativeStackScreenProps<RootStackParamList, "MapDark">;
+type Props = NativeStackScreenProps<RootStackParamList, "MapDark" | "MapLight"> & {
+  appearance?: "dark" | "light";
+};
 
 type RiskFilter = "High Risk" | "Medium Risk" | "Low Risk";
+type MapLayer = "all" | "dealers" | RiskFilter;
+type SheetTopic = "risks" | "dealers";
+type DealerListFilter = "all" | "open" | "nearest";
+
+const MAP_LAYERS: { id: MapLayer; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "dealers", label: "Authorized Dealers" },
+  { id: "High Risk", label: "High Risk" },
+  { id: "Medium Risk", label: "Medium Risk" },
+  { id: "Low Risk", label: "Low Risk" },
+];
 
 function cityAvgRisk(city: RiskCityRow): number {
   return cityWatchTheftRiskScore(city);
@@ -93,15 +108,75 @@ function trendFromScore(score: number): string {
 
 function riskTierColors(tier: RiskFilter) {
   if (tier === "High Risk")
-    return { dot: "#ef4444", badge: "rgba(239,68,68,0.12)", border: "rgba(239,68,68,0.30)", text: "#ef4444" };
+    return { dot: "#EF4444", badge: "rgba(239,68,68,0.12)", border: "rgba(239,68,68,0.30)", text: "#EF4444" };
   if (tier === "Medium Risk")
-    return { dot: "#ba9156", badge: "rgba(186,145,86,0.12)", border: "rgba(186,145,86,0.30)", text: "#ba9156" };
-  return { dot: "#fff", badge: "rgba(255,255,255,0.10)", border: "rgba(255,255,255,0.25)", text: "#fff" };
+    return { dot: "#D98D1A", badge: "rgba(217,141,26,0.12)", border: "rgba(217,141,26,0.30)", text: "#D98D1A" };
+  return { dot: "#3373C7", badge: "rgba(51,115,199,0.12)", border: "rgba(51,115,199,0.30)", text: "#3373C7" };
+}
+
+function DealerStoreIcon() {
+  return (
+    <Svg width={23} height={23} viewBox="0 0 23 23" fill="none">
+      <Path
+        d="M1.90845 6.67944L6.11646 2.47142C6.294 2.29283 6.50513 2.15114 6.73768 2.05451C6.97023 1.95789 7.2196 1.90825 7.47142 1.90845H15.4294C15.6813 1.90825 15.9306 1.95789 16.1632 2.05451C16.3957 2.15114 16.6069 2.29283 16.7844 2.47142L20.9924 6.67944"
+        stroke="#004842"
+        strokeWidth={1.4313}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M3.81689 11.4504V19.084C3.81689 19.5902 4.01796 20.0756 4.37585 20.4335C4.73374 20.7914 5.21915 20.9924 5.72529 20.9924H17.1757C17.6818 20.9924 18.1672 20.7914 18.5251 20.4335C18.883 20.0756 19.0841 19.5902 19.0841 19.084V11.4504"
+        stroke="#004842"
+        strokeWidth={1.4313}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M14.3131 20.9924V17.1756C14.3131 16.6695 14.112 16.1841 13.7541 15.8262C13.3962 15.4683 12.9108 15.2672 12.4047 15.2672H10.4963C9.99015 15.2672 9.50474 15.4683 9.14685 15.8262C8.78895 16.1841 8.58789 16.6695 8.58789 17.1756V20.9924"
+        stroke="#004842"
+        strokeWidth={1.4313}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M1.90845 6.67944H20.9924"
+        stroke="#004842"
+        strokeWidth={1.4313}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+function DealerRowChevron() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+      <Path
+        d="M6.43872 12.8775L10.7313 8.58501L6.43872 4.29248"
+        stroke="#525252"
+        strokeWidth={1.43084}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
 }
 
 const GOLD = "#BA9156";
+const SHEET_GREEN = "#004842";
 
-function FilterIcon() {
+function isDealerOpenNow(hours?: string): boolean {
+  if (!hours) return true;
+  if (/closed/i.test(hours)) return false;
+  const m = hours.match(/until\s+(\d{1,2}):(\d{2})/i);
+  if (!m) return /open/i.test(hours);
+  const until = Number(m[1]) * 60 + Number(m[2]);
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes() < until;
+}
+
+function FilterIcon({ color = GOLD }: { color?: string }) {
   return (
     <Svg width={12.996} height={12.996} viewBox="0 0 13 13" fill="none">
       <Defs>
@@ -110,22 +185,22 @@ function FilterIcon() {
         </ClipPath>
       </Defs>
       <G clipPath="url(#clip_filter_icon)">
-        <Path d="M11.3715 2.16602H7.58105" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M5.41498 2.16602H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M11.3715 6.49805H6.49805" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M4.33199 6.49805H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M11.3715 10.8298H8.66406" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M6.49797 10.8298H1.62451" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M7.58105 1.08301V3.24899" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M4.33203 5.41504V7.58102" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
-        <Path d="M8.66406 9.74683V11.9128" stroke={GOLD} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M11.3715 2.16602H7.58105" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M5.41498 2.16602H1.62451" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M11.3715 6.49805H6.49805" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M4.33199 6.49805H1.62451" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M11.3715 10.8298H8.66406" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M6.49797 10.8298H1.62451" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M7.58105 1.08301V3.24899" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M4.33203 5.41504V7.58102" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M8.66406 9.74683V11.9128" stroke={color} strokeWidth={1.49966} strokeLinecap="round" strokeLinejoin="round" />
       </G>
     </Svg>
   );
 }
 
 
-export function MapDarkScreen({ navigation }: Props) {
+export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
   const mapRef = useRef<LondonMapboxMapHandle>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [avatarInitial, setAvatarInitial] = useState("U");
@@ -145,6 +220,7 @@ export function MapDarkScreen({ navigation }: Props) {
 
   const { coordinate, status, message: locMessage } = useDeviceLocation();
   const { cities: riskCities, error: riskErr, loaded: riskLoaded } = useRiskCityMarkers();
+  const { markers: dealerMarkers } = useDealerMarkers();
   const userMarkerImageUri = useTopWatchMapMarkerImage();
   /** Sample-only: overrides GPS so the puck sits inside a risk zone. */
   const [simulatedUserCoord, setSimulatedUserCoord] = useState<[number, number] | null>(null);
@@ -171,8 +247,8 @@ export function MapDarkScreen({ navigation }: Props) {
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    const task = InteractionManager.runAfterInteractions(() => setMapMountReady(true));
-    return () => task.cancel();
+    const idleId = requestIdleCallback(() => setMapMountReady(true));
+    return () => cancelIdleCallback(idleId);
   }, []);
 
   const { height: SCREEN_H } = useWindowDimensions();
@@ -219,6 +295,9 @@ export function MapDarkScreen({ navigation }: Props) {
 
   const [sheetSnap, setSheetSnap] = useState<"collapsed" | "mid" | "expanded">("mid");
   const [locationFilter, setLocationFilter] = useState<RiskFilter>("High Risk");
+  const [mapLayer, setMapLayer] = useState<MapLayer>("all");
+  const [sheetTopic, setSheetTopic] = useState<SheetTopic>("risks");
+  const [dealerListFilter, setDealerListFilter] = useState<DealerListFilter>("all");
   const [mapFilters, setMapFilters] = useState<MapFiltersState>(DEFAULT_MAP_FILTERS);
 
   const applyMapFilters = useCallback((patch: Partial<MapFiltersState>) => {
@@ -439,18 +518,46 @@ export function MapDarkScreen({ navigation }: Props) {
       return parts.some((part) => part.toLowerCase().includes(q));
     });
   }, [sheetCities, listSearchQuery]);
+
+  const sheetDealers = useMemo(() => {
+    const origin = proximityCoord ?? coordinate;
+    const rows = dealerMarkers.map((m) => {
+      const distM = origin
+        ? haversineMeters(origin[0], origin[1], m.coordinate[0], m.coordinate[1])
+        : Infinity;
+      return { marker: m, distM, open: isDealerOpenNow(m.dealerHours) };
+    });
+    const filtered =
+      dealerListFilter === "open" ? rows.filter((r) => r.open) : rows;
+    const sorted =
+      dealerListFilter === "all"
+        ? [...filtered].sort((a, b) => a.marker.label.localeCompare(b.marker.label))
+        : [...filtered].sort((a, b) => a.distM - b.distM);
+    const q = listSearchQuery.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter((r) => {
+      const hay = `${r.marker.label} ${r.marker.subtitle ?? ""} ${r.marker.dealerAddress ?? ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [dealerMarkers, dealerListFilter, listSearchQuery, proximityCoord, coordinate]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cityRiskContext, setCityRiskContext] = useState<CityRiskMapContext | null>(null);
   const [geocodePinLabel, setGeocodePinLabel] = useState<string | null>(null);
   const [geocodePinQuery, setGeocodePinQuery] = useState<string | null>(null);
   const fallbackMarkers = coordinate ? [] : DARK_MAP_MARKERS;
-  const [travelOn, setTravelOnState] = useState(false);
+  const [travelOn, setTravelOnState] = useState(appearance === "dark");
   const [travelAlertMode, setTravelAlertMode] = useState<"on" | "off" | null>(null);
+  const pendingMapRef = useRef<"MapDark" | "MapLight" | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      void getTravelMode().then(setTravelOnState);
-    }, []),
+      void getTravelMode().then((on) => {
+        setTravelOnState(on);
+        const want = mapScreenForTravelMode(on);
+        const here = appearance === "dark" ? "MapDark" : "MapLight";
+        if (want !== here) navigation.replace(want);
+      });
+    }, [appearance, navigation]),
   );
 
   const setTravelOn = useCallback((on: boolean) => {
@@ -458,7 +565,16 @@ export function MapDarkScreen({ navigation }: Props) {
     void setTravelMode(on);
     setTravelAlertMode(on ? "on" : "off");
     if (!on) setSimulatedUserCoord(null);
-  }, []);
+    const next = mapScreenForTravelMode(on);
+    const here = appearance === "dark" ? "MapDark" : "MapLight";
+    pendingMapRef.current = next === here ? null : next;
+  }, [appearance]);
+
+  const isDark = travelOn;
+  const isLightMap = appearance === "light";
+  const accent = isLightMap ? "#004842" : GOLD;
+  const [selectedDealer, setSelectedDealer] = useState<MapMarker | null>(null);
+  const [dealerDetailsOpen, setDealerDetailsOpen] = useState(false);
 
   const markers = useMemo(() => {
     if (riskLoaded) return allRiskMarkers;
@@ -614,7 +730,7 @@ export function MapDarkScreen({ navigation }: Props) {
     "Connecting to map API…";
 
   const mapMarkers = useMemo((): MapMarker[] => {
-    const list = [...markers];
+    const list = [...markers, ...dealerMarkers];
     if (mapFocus != null && geocodePinLabel) {
       const [lng, lat] = mapFocus;
       list.push({
@@ -637,14 +753,40 @@ export function MapDarkScreen({ navigation }: Props) {
       });
     }
     return list;
-  }, [markers, mapFocus, geocodePinLabel, geocodePinQuery]);
+  }, [markers, dealerMarkers, mapFocus, geocodePinLabel, geocodePinQuery]);
+
+  const layerMarkers = useMemo(() => {
+    return mapMarkers.filter((m) => {
+      if (m.kind === "mapbox-geocode") return true;
+      if (m.kind === "dealer") return mapLayer === "all" || mapLayer === "dealers";
+      if (mapLayer === "dealers") return false;
+      if (mapLayer === "all") return true;
+      return cityRiskTier(m.riskScore ?? 0) === mapLayer;
+    });
+  }, [mapMarkers, mapLayer]);
 
   const onCityRiskPinPress = useCallback(
     (marker: MapMarker) => {
+      setSelectedDealer(null);
       setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
     },
     [riskCities],
   );
+
+  const onDealerPress = useCallback(
+    (marker: MapMarker) => {
+      setCityRiskContext(null);
+      setSelectedDealer(marker);
+      animateSheet("collapsed");
+    },
+    [animateSheet],
+  );
+
+  const dealerDistanceM = useMemo(() => {
+    if (!selectedDealer || !proximityCoord) return null;
+    const [lng, lat] = selectedDealer.coordinate;
+    return haversineMeters(proximityCoord[0], proximityCoord[1], lng, lat);
+  }, [selectedDealer, proximityCoord]);
 
   const riskZoneNearby = useMemo(
     () => isUserInRiskZone(proximityCoord, mapMarkers),
@@ -669,9 +811,9 @@ export function MapDarkScreen({ navigation }: Props) {
 
   /** Hide the catalog pin you're standing in — its name is on the user puck instead. */
   const displayMapMarkers = useMemo(() => {
-    if (!userRiskZoneName || !nearestRiskPin) return mapMarkers;
-    return mapMarkers.filter((m) => m.id !== nearestRiskPin.id);
-  }, [mapMarkers, userRiskZoneName, nearestRiskPin]);
+    if (!userRiskZoneName || !nearestRiskPin) return layerMarkers;
+    return layerMarkers.filter((m) => m.id !== nearestRiskPin.id);
+  }, [layerMarkers, userRiskZoneName, nearestRiskPin]);
 
   const riskZoneTrackingReadyRef = useRef(false);
   const wasInRiskZoneRef = useRef(false);
@@ -680,10 +822,10 @@ export function MapDarkScreen({ navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === "android") {
-        const task = InteractionManager.runAfterInteractions(() => {
+        const idleId = requestIdleCallback(() => {
           void ensureRiskZoneNotificationPermissions();
         });
-        return () => task.cancel();
+        return () => cancelIdleCallback(idleId);
       }
       void ensureRiskZoneNotificationPermissions();
     }, []),
@@ -715,8 +857,8 @@ export function MapDarkScreen({ navigation }: Props) {
   }, [riskLoaded, proximityCoord, riskZoneNearby, mapMarkers]);
 
   return (
-    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.root, !isDark && styles.rootLight]} edges={["top", "left", "right"]}>
+      <View style={[styles.header, !isDark && styles.headerLight]}>
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => setMenuOpen(true)}
@@ -724,10 +866,10 @@ export function MapDarkScreen({ navigation }: Props) {
             hitSlop={8}
             accessibilityLabel="Open menu"
           >
-            <Ionicons name="menu" size={28} color="#fff" />
+            <Ionicons name="menu" size={28} color={isDark ? "#fff" : "#023f3c"} />
           </Pressable>
           <Image
-            source={{ uri: images.logoMapDark }}
+            source={{ uri: isDark ? images.logoMapDark : images.logoMapLight }}
             style={{ width: 164, height: 26 }}
             resizeMode="contain"
           />
@@ -739,7 +881,7 @@ export function MapDarkScreen({ navigation }: Props) {
             </View>
           )}
         </View>
-        <View style={styles.headerHairline} />
+        <View style={[styles.headerHairline, isLightMap && styles.headerHairlineLight]} />
      
       </View>
 
@@ -747,7 +889,7 @@ export function MapDarkScreen({ navigation }: Props) {
         {mapMountReady ? (
           <LondonMapboxMap
             ref={mapRef}
-            variant="dark"
+            variant={isDark ? "dark" : "light"}
             markers={displayMapMarkers}
             center={mapCameraCenter}
             userMarkerCoordinate={mapCenter}
@@ -759,6 +901,8 @@ export function MapDarkScreen({ navigation }: Props) {
             userMarkerImageUri={userMarkerImageUri}
             cameraPaddingBottom={mapCameraPaddingBottom}
             onCityRiskPinPress={onCityRiskPinPress}
+            onDealerPress={onDealerPress}
+            selectedDealerId={selectedDealer?.id ?? null}
           />
         ) : (
           <View style={styles.mapLoading}>
@@ -772,6 +916,41 @@ export function MapDarkScreen({ navigation }: Props) {
             style={StyleSheet.absoluteFill}
           />
         </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.layerScroll}
+          contentContainerStyle={styles.layerScrollContent}
+        >
+          {MAP_LAYERS.map((layer) => {
+            const active = mapLayer === layer.id;
+            const dot =
+              layer.id === "High Risk"
+                ? "#EF4444"
+                : layer.id === "Medium Risk"
+                  ? "#D98D1A"
+                  : layer.id === "Low Risk"
+                    ? "#3373C7"
+                    : null;
+            return (
+              <Pressable
+                key={layer.id}
+                onPress={() => {
+                  setMapLayer(layer.id);
+                  if (layer.id !== "all" && layer.id !== "dealers") setLocationFilter(layer.id);
+                }}
+                style={[styles.layerChip, active && styles.layerChipOn]}
+              >
+                {layer.id === "dealers" ? (
+                  <Ionicons name="storefront-outline" size={14} color="#004842" />
+                ) : dot ? (
+                  <View style={[styles.layerDot, { backgroundColor: dot }]} />
+                ) : null}
+                <Text style={[styles.layerChipText, active && styles.layerChipTextOn]}>{layer.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
         <TheftZoneEnteredBanner
           visible={showTheftZoneAlert}
           riskLabel={theftZoneLabel}
@@ -781,17 +960,24 @@ export function MapDarkScreen({ navigation }: Props) {
         {sheetSnap !== "collapsed" && (
           <Pressable
             style={[StyleSheet.absoluteFill, { zIndex: 4 }]}
-            onPress={() => animateSheet("collapsed")}
+            onPress={() => {
+              animateSheet("collapsed");
+              setSelectedDealer(null);
+            }}
           />
         )}
 
         {/* ── Bottom sheet ── */}
         <Animated.View
-          style={[styles.sheet, { height: SHEET_H, transform: [{ translateY: sheetAnim }] }]}
+          style={[
+            styles.sheet,
+            isLightMap && styles.sheetLight,
+            { height: SHEET_H, transform: [{ translateY: sheetAnim }] },
+          ]}
         >
           {/* Drag handle — drag to resize, tap to cycle */}
           <View {...sheetPanResponder.panHandlers} style={styles.sheetHandleArea}>
-            <View style={styles.sheetHandle} />
+            <View style={[styles.sheetHandle, isLightMap && styles.sheetHandleLight]} />
           </View>
 
           {/* Content area — draggable just like the handle, taps still work */}
@@ -813,11 +999,12 @@ export function MapDarkScreen({ navigation }: Props) {
               <Ionicons
                 name={simulatedUserCoord ? "locate" : "navigate-circle-outline"}
                 size={14}
-                color={simulatedUserCoord ? "#EF4444" : GOLD}
+                color={simulatedUserCoord ? "#EF4444" : accent}
               />
               <Text
                 style={[
                   styles.simulateZoneBtnText,
+                  isLightMap && { color: accent },
                   simulatedUserCoord != null && styles.simulateZoneBtnTextActive,
                 ]}
               >
@@ -826,30 +1013,32 @@ export function MapDarkScreen({ navigation }: Props) {
             </Pressable>
 
             {/* Travel mode row */}
-            <View style={styles.sheetTravelCard}>
+            <View style={[styles.sheetTravelCard, isLightMap && styles.sheetTravelCardLight]}>
               <View style={styles.sheetTravelInfo}>
-                <Text style={styles.sheetTravelTitle}>
+                <Text style={[styles.sheetTravelTitle, isLightMap && styles.sheetInk]}>
                   Travel Mode {travelOn ? "On" : "Off"}
                 </Text>
-                <Text style={styles.sheetTravelSub}>Reminders and awareness tools.</Text>
+                <Text style={[styles.sheetTravelSub, isLightMap && styles.sheetMuted]}>
+                  Reminders and awareness tools.
+                </Text>
               </View>
               <Switch
                 value={travelOn}
                 onValueChange={setTravelOn}
-                trackColor={{ false: "#3f3f3f", true: "#ba9156" }}
-                thumbColor="#f5efea"
+                trackColor={{ false: isLightMap ? "#d8dddb" : "#3f3f3f", true: accent }}
+                thumbColor={isLightMap ? "#fff" : "#f5efea"}
               />
             </View>
 
             {/* Filter the nearby list */}
-            <View style={styles.sheetSearch}>
-              <Ionicons name="search" size={16} color="#BA9156" />
+            <View style={[styles.sheetSearch, isLightMap && styles.sheetSearchLight]}>
+              <Ionicons name="search" size={16} color={accent} />
               <TextInput
                 value={listSearchQuery}
                 onChangeText={setListSearchQuery}
                 placeholder="Filter locations near you"
-                placeholderTextColor="rgba(249,249,249,0.35)"
-                style={styles.sheetSearchInput}
+                placeholderTextColor={isLightMap ? "#8A8A8A" : "rgba(249,249,249,0.35)"}
+                style={[styles.sheetSearchInput, isLightMap && styles.sheetInk]}
                 autoCapitalize="words"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -857,46 +1046,93 @@ export function MapDarkScreen({ navigation }: Props) {
               />
             </View>
 
-            {/* Locations Near You */}
             <View style={styles.sheetLocHeader}>
-              <Text style={styles.sheetLocTitle}>Locations Near You</Text>
+              <View style={styles.sheetTopicRow}>
+                {(
+                  [
+                    { id: "risks" as const, label: "Risk Zones" },
+                    { id: "dealers" as const, label: "Authorized Dealers" },
+                  ] as const
+                ).map((tab) => {
+                  const on = sheetTopic === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      onPress={() => {
+                        setSheetTopic(tab.id);
+                        if (tab.id === "dealers") setMapLayer("dealers");
+                        else setMapLayer("all");
+                      }}
+                      style={[styles.sheetTopicChip, on && styles.sheetTopicChipOn]}
+                    >
+                      <Text style={[styles.sheetTopicChipTxt, on && styles.sheetTopicChipTxtOn]}>
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <View style={styles.sheetLocActions}>
                 <Pressable
                   style={styles.sheetFilterBtn}
                   onPress={() => setFiltersOpen(true)}
                   hitSlop={8}
                 >
-                  <FilterIcon />
-                  <Text style={styles.sheetFilterBtnText}>Filter</Text>
+                  <FilterIcon color={accent} />
+                  <Text style={[styles.sheetFilterBtnText, { color: accent }]}>Filter</Text>
                 </Pressable>
                 <Pressable onPress={recenterOnUserLocation} hitSlop={8}>
-                  <Ionicons name="navigate" size={16} color={GOLD} />
+                  <Ionicons name="navigate" size={16} color={accent} />
                 </Pressable>
               </View>
             </View>
 
-            {/* Filter tabs */}
-            <View style={styles.sheetFilterRow}>
-              {(["High Risk", "Medium Risk", "Low Risk"] as RiskFilter[]).map((f) => {
-                const active = locationFilter === f;
-                const c = riskTierColors(f);
-                return (
-                  <Pressable
-                    key={f}
-                    onPress={() => setLocationFilter(f)}
-                    style={[
-                      styles.sheetFilterTab,
-                      { borderColor: c.border },
-                      active && { backgroundColor: c.badge },
-                    ]}
-                  >
-                    <Text style={[styles.sheetFilterTabText, { color: active ? c.text : "rgba(255,255,255,0.55)" }]}>
-                      {f}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {sheetTopic === "risks" ? (
+              <View style={styles.sheetFilterRow}>
+                {(["High Risk", "Medium Risk", "Low Risk"] as RiskFilter[]).map((f) => {
+                  const active = locationFilter === f;
+                  const c = riskTierColors(f);
+                  return (
+                    <Pressable
+                      key={f}
+                      onPress={() => setLocationFilter(f)}
+                      style={[
+                        styles.sheetFilterTab,
+                        { borderColor: c.border },
+                        active && { backgroundColor: c.badge },
+                      ]}
+                    >
+                      <Text style={[styles.sheetFilterTabText, { color: active ? c.text : isLightMap ? "rgba(0,72,66,0.45)" : "rgba(255,255,255,0.55)" }]}>
+                        {f}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.sheetFilterRow}>
+                {(
+                  [
+                    { id: "all" as const, label: "All Dealers" },
+                    { id: "open" as const, label: "Open Now" },
+                    { id: "nearest" as const, label: "Nearest" },
+                  ] as const
+                ).map((tab) => {
+                  const on = dealerListFilter === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      onPress={() => setDealerListFilter(tab.id)}
+                      style={[styles.sheetTopicChip, on && styles.sheetTopicChipOn]}
+                    >
+                      <Text style={[styles.sheetTopicChipTxt, on && styles.sheetTopicChipTxtOn]}>
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           {/* City list — only scrollable when sheet is fully open */}
@@ -906,57 +1142,102 @@ export function MapDarkScreen({ navigation }: Props) {
             showsVerticalScrollIndicator={false}
             scrollEnabled={sheetSnap === "expanded"}
           >
-            {visibleSheetCities.length === 0 && (
-              <Text style={styles.sheetEmptyText}>
-                {listSearchQuery.trim()
-                  ? "No high-risk locations found"
-                  : `No ${locationFilter} locations found.`}
-              </Text>
-            )}
-            {visibleSheetCities.map((city) => {
-              const c = riskTierColors(city.tier);
-              const trend = trendFromScore(city.score);
-              return (
-                <Pressable
-                  key={`${city.city}::${city.country}`}
-                  style={styles.sheetCityRow}
-                  onPress={() => {
-                    const marker =
-                      mapMarkers.find((m) =>
-                        m.id.startsWith(`${city.city}::${city.country}`),
-                      ) ??
-                      mapMarkers.find((m) => m.id === `${city.city}::${city.country}`);
-                    if (marker) {
-                      setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
-                      mapRef.current?.flyToCenter([city.city_lng, city.city_lat], 13);
-                    }
-                  }}
-                >
-                  {/* Score bubble */}
-                  <View style={[styles.sheetScoreBubble, { borderColor: c.dot }]}>
-                    <Text style={styles.sheetScoreText}>{city.score}</Text>
-                  </View>
-                  {/* Name + badge */}
-                  <View style={styles.sheetCityInfo}>
-                    <Text style={styles.sheetCityName} numberOfLines={1}>
-                      {city.city}, {city.country}
-                    </Text>
-                    <View style={styles.sheetCityMeta}>
-                      <View style={[styles.sheetRiskBadge, { backgroundColor: c.badge, borderColor: c.border }]}>
-                        <Text style={[styles.sheetRiskBadgeText, { color: c.text }]}>{city.tier.toUpperCase()}</Text>
+            {sheetTopic === "dealers" ? (
+              <>
+                {sheetDealers.length === 0 && (
+                  <Text style={[styles.sheetEmptyText, isLightMap && styles.sheetMuted]}>
+                    No authorized dealers found.
+                  </Text>
+                )}
+                {sheetDealers.map(({ marker, distM }) => {
+                  const distLabel =
+                    distM === Infinity
+                      ? null
+                      : distM >= 1000
+                        ? `${(distM / 1000).toFixed(1)} KM`
+                        : `${Math.round(distM)} M`;
+                  const hours = marker.dealerHours?.trim() || "Open until 20:00";
+                  return (
+                    <Pressable
+                      key={marker.id}
+                      style={styles.dealerRow}
+                      onPress={() => {
+                        setSelectedDealer(marker);
+                        mapRef.current?.flyToCenter(marker.coordinate, 14);
+                      }}
+                    >
+                      <View style={styles.dealerRowIcon}>
+                        <DealerStoreIcon />
                       </View>
-                      <Text style={styles.sheetTrendText}>{trend}</Text>
-                      {city.distM !== Infinity && (
-                        <Text style={styles.sheetTrendText}>
-                          · {city.distM >= 1000 ? `${(city.distM / 1000).toFixed(1)} km` : `${Math.round(city.distM)} m`}
+                      <View style={styles.dealerRowCopy}>
+                        <Text style={styles.dealerRowName} numberOfLines={1}>
+                          {marker.label}
                         </Text>
-                      )}
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color="#a1a1a1" />
-                </Pressable>
-              );
-            })}
+                        <View style={styles.dealerRowMeta}>
+                          {distLabel ? <Text style={styles.dealerRowDist}>{distLabel}</Text> : null}
+                          <Text style={styles.dealerRowHours} numberOfLines={1}>
+                            {hours}
+                          </Text>
+                        </View>
+                      </View>
+                      <DealerRowChevron />
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {visibleSheetCities.length === 0 && (
+                  <Text style={[styles.sheetEmptyText, isLightMap && styles.sheetMuted]}>
+                    {listSearchQuery.trim()
+                      ? "No high-risk locations found"
+                      : `No ${locationFilter} locations found.`}
+                  </Text>
+                )}
+                {visibleSheetCities.map((city) => {
+                  const c = riskTierColors(city.tier);
+                  const trend = trendFromScore(city.score);
+                  return (
+                    <Pressable
+                      key={`${city.city}::${city.country}`}
+                      style={[styles.sheetCityRow, isLightMap && styles.sheetCityRowLight]}
+                      onPress={() => {
+                        const marker =
+                          mapMarkers.find((m) =>
+                            m.id.startsWith(`${city.city}::${city.country}`),
+                          ) ??
+                          mapMarkers.find((m) => m.id === `${city.city}::${city.country}`);
+                        if (marker) {
+                          setCityRiskContext(buildCityRiskMapContext(marker, riskCities));
+                          mapRef.current?.flyToCenter([city.city_lng, city.city_lat], 13);
+                        }
+                      }}
+                    >
+                      <View style={[styles.sheetScoreBubble, { borderColor: c.dot }]}>
+                        <Text style={[styles.sheetScoreText, isLightMap && styles.sheetInk]}>{city.score}</Text>
+                      </View>
+                      <View style={styles.sheetCityInfo}>
+                        <Text style={[styles.sheetCityName, isLightMap && styles.sheetInk]} numberOfLines={1}>
+                          {city.city}, {city.country}
+                        </Text>
+                        <View style={styles.sheetCityMeta}>
+                          <View style={[styles.sheetRiskBadge, { backgroundColor: c.badge, borderColor: c.border }]}>
+                            <Text style={[styles.sheetRiskBadgeText, { color: c.text }]}>{city.tier.toUpperCase()}</Text>
+                          </View>
+                          <Text style={styles.sheetTrendText}>{trend}</Text>
+                          {city.distM !== Infinity && (
+                            <Text style={styles.sheetTrendText}>
+                              · {city.distM >= 1000 ? `${(city.distM / 1000).toFixed(1)} km` : `${Math.round(city.distM)} m`}
+                            </Text>
+                          )}
+                        </View>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={isLightMap ? "#626B68" : "#a1a1a1"} />
+                    </Pressable>
+                  );
+                })}
+              </>
+            )}
           </ScrollView>
         </Animated.View>
 
@@ -997,9 +1278,23 @@ export function MapDarkScreen({ navigation }: Props) {
           </Pressable>
         </Animated.View>
 
+        {selectedDealer ? (
+          <View pointerEvents="box-none" style={styles.dealerCardWrap}>
+            <DealerPopupCard
+              marker={selectedDealer}
+              distanceMeters={dealerDistanceM}
+              onClose={() => {
+                setDealerDetailsOpen(false);
+                setSelectedDealer(null);
+              }}
+              onDetails={() => setDealerDetailsOpen(true)}
+            />
+          </View>
+        ) : null}
+
         {/* ── Dark nav bar sits inside mapArea so it beats the sheet's zIndex ── */}
         <View style={styles.navBarWrap}>
-          <BottomNavBar active="map" dark />
+          <BottomNavBar active="map" dark={isDark} />
         </View>
       </View>
 
@@ -1009,10 +1304,22 @@ export function MapDarkScreen({ navigation }: Props) {
         onClose={() => setCityRiskContext(null)}
       />
 
+      <DealerDetailsModal
+        visible={dealerDetailsOpen && selectedDealer != null}
+        marker={selectedDealer}
+        distanceMeters={dealerDistanceM}
+        onClose={() => setDealerDetailsOpen(false)}
+      />
+
       <TravelModeAlertPopupModal
         visible={travelAlertMode != null}
         mode={travelAlertMode ?? "off"}
-        onClose={() => setTravelAlertMode(null)}
+        onClose={() => {
+          setTravelAlertMode(null);
+          const next = pendingMapRef.current;
+          pendingMapRef.current = null;
+          if (next) navigation.replace(next);
+        }}
       />
 
       {/* ── Side menu ── */}
@@ -1089,7 +1396,46 @@ export function MapDarkScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#1c1c1c", minHeight: 727 },
+  rootLight: { backgroundColor: "#fcfcfc" },
   header: { backgroundColor: "#1c1c1c", zIndex: 30 },
+  headerLight: { backgroundColor: "#fcfcfc" },
+  layerScroll: {
+    position: "absolute",
+    top: 10,
+    left: 0,
+    right: 0,
+    zIndex: 12,
+    maxHeight: 44,
+  },
+  layerScrollContent: {
+    paddingHorizontal: 12,
+    gap: 8,
+    alignItems: "center",
+  },
+  layerChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#E4E4E4",
+  },
+  layerChipOn: {
+    borderColor: "#004842",
+  },
+  layerChipText: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: "#626B68",
+  },
+  layerChipTextOn: {
+    fontFamily: Fonts.bodyMedium,
+    color: "#141A19",
+  },
+  layerDot: { width: 8, height: 8, borderRadius: 4 },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1106,6 +1452,7 @@ const styles = StyleSheet.create({
   },
   headerAvatarPhTxt: { color: "#fff", fontFamily: Fonts.titleBold, fontSize: 16 },
   headerHairline: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.2)" },
+  headerHairlineLight: { backgroundColor: "#E0E0E0" },
   apiStrip: { paddingHorizontal: 16, paddingBottom: 6, paddingTop: 4 },
   apiOkText: { color: "rgba(255,255,255,0.55)", fontSize: 11 },
   apiErrText: { color: "#ff9e9e", fontSize: 11 },
@@ -1255,6 +1602,14 @@ const styles = StyleSheet.create({
   filterLinkTxt: { color: "#fff", fontSize: 15 },
 
   /* ── Bottom sheet ── */
+  dealerCardWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 108,
+    zIndex: 18,
+    alignItems: "center",
+  },
   sheet: {
     position: "absolute",
     left: 0,
@@ -1269,6 +1624,25 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.08)",
     zIndex: 10,
     overflow: "hidden",
+  },
+  sheetLight: {
+    backgroundColor: "#fff",
+    borderColor: "rgba(20, 26, 25, 0.10)",
+  },
+  sheetInk: { color: "#004842" },
+  sheetMuted: { color: "#626B68" },
+  sheetHandleLight: { backgroundColor: "rgba(0, 72, 66, 0.22)" },
+  sheetTravelCardLight: {
+    borderColor: "rgba(20, 26, 25, 0.10)",
+    backgroundColor: "#F5F6F4",
+  },
+  sheetSearchLight: {
+    borderColor: "rgba(20, 26, 25, 0.10)",
+    backgroundColor: "#F5F6F4",
+  },
+  sheetCityRowLight: {
+    borderColor: "rgba(20, 26, 25, 0.10)",
+    backgroundColor: "#F5F6F4",
   },
   sheetHandleArea: {
     alignItems: "center",
@@ -1359,12 +1733,33 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginHorizontal: 16,
     marginBottom: 10,
+    gap: 8,
   },
-  sheetLocTitle: {
+  sheetTopicRow: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  sheetTopicChip: {
+    paddingVertical: 6.679,
+    paddingHorizontal: 13.359,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 999,
+    backgroundColor: "#fff",
+  },
+  sheetTopicChipOn: {
+    backgroundColor: SHEET_GREEN,
+  },
+  sheetTopicChipTxt: {
+    color: SHEET_GREEN,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+  },
+  sheetTopicChipTxtOn: {
     color: "#fff",
-    fontSize: 18,
-    fontFamily: Fonts.titleMedium,
-    letterSpacing: -0.44,
   },
   sheetLocActions: {
     flexDirection: "row",
@@ -1385,6 +1780,7 @@ const styles = StyleSheet.create({
   },
   sheetFilterRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginHorizontal: 16,
     marginBottom: 12,
@@ -1401,6 +1797,62 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Fonts.bodyMedium,
     letterSpacing: 0.2,
+  },
+  dealerRow: {
+    alignSelf: "center",
+    width: 330,
+    maxWidth: "100%",
+    height: 65,
+    flexShrink: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 9,
+    gap: 10,
+    borderRadius: 999,
+    borderWidth: 1.14,
+    borderColor: "rgba(20, 26, 25, 0.10)",
+    backgroundColor: "#F5F6F4",
+  },
+  dealerRowIcon: {
+    width: 47.71,
+    height: 47.71,
+    borderRadius: 999,
+    borderWidth: 1.91,
+    borderColor: "#004842",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  dealerRowCopy: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: "center",
+  },
+  dealerRowName: {
+    color: "#141A19",
+    fontFamily: Fonts.body,
+    fontSize: 13.36,
+    lineHeight: 19.08,
+  },
+  dealerRowMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  dealerRowDist: {
+    color: "#004842",
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9.54,
+    lineHeight: 14.31,
+    letterSpacing: 0.48,
+    textTransform: "uppercase",
+  },
+  dealerRowHours: {
+    color: "#626B68",
+    fontFamily: Fonts.body,
+    fontSize: 11.45,
+    lineHeight: 17.18,
+    flexShrink: 1,
   },
   sheetScroll: { flex: 1 },
   sheetScrollContent: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },

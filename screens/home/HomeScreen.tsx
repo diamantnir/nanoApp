@@ -7,8 +7,10 @@ import { AppHeader } from "../../components/AppHeader";
 import { BottomNavBar } from "../../components/BottomNavBar";
 import { LoadingPassImage } from "../../components/LoadingPassImage";
 import { MarketingPopupModal } from "../../components/MarketingPopupModal";
+import { OfferPopupModal } from "../../components/OfferPopupModal";
 import { images } from "../../constants/images";
 import { Colors } from "../../constants/colors";
+import { useOfferPopup } from "../../hooks/useOfferPopup";
 import { usePopup } from "../../hooks/usePopup";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
@@ -27,6 +29,7 @@ export function HomeScreen({ navigation }: Props) {
   // Incremented on every screen focus so watches always re-fetch when returning from SelectWatch
   const [watchRefreshKey, setWatchRefreshKey] = useState(0);
   const { popup, showPopup, closePopup, checkUserPopup, isLoading } = usePopup(userId);
+  const { offer, visible: offerVisible, checkOfferPopup, dismiss, shop } = useOfferPopup(userId);
 
   const refreshUser = useCallback(async () => {
     const id = await session.getUserId();
@@ -47,6 +50,10 @@ export function HomeScreen({ navigation }: Props) {
   useEffect(() => {
     if (userId) void checkUserPopup();
   }, [userId, checkUserPopup]);
+
+  useEffect(() => {
+    if (userId) void checkOfferPopup();
+  }, [userId, checkOfferPopup]);
 
   useEffect(() => {
     if (!userId) return;
@@ -120,13 +127,18 @@ export function HomeScreen({ navigation }: Props) {
       </ScrollView>
 
       <BottomNavBar active="home" />
-      <MarketingPopupModal visible={showPopup && !!popup} popup={popup} onClose={closePopup} />
+      <MarketingPopupModal
+        visible={showPopup && !!popup && !(offerVisible && offer)}
+        popup={popup}
+        onClose={closePopup}
+      />
 
       {isLoading ? (
         <View style={styles.loadingOverlay}>
           <LoadingPassImage size="page" />
         </View>
       ) : null}
+      <OfferPopupModal visible={offerVisible && !!offer} offer={offer} onClose={dismiss} onShop={shop} />
     </SafeAreaView>
   );
 }

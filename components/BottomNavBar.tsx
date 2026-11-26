@@ -5,13 +5,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RemoteIcon } from "./RemoteIcon";
 import { NavMenuIcon } from "./NavMenuIcon";
 import { NAV_ICONS } from "../constants/navIcons";
+import { getTravelMode, mapScreenForTravelMode } from "../lib/travelMode";
 import type { RootStackParamList } from "../navigation/types";
 import { Fonts } from "../constants/typography";
 
 export type BottomTabKey = "home" | "value" | "map" | "watches" | "profile";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-type Props = { active: BottomTabKey };
+type Props = { active?: BottomTabKey };
 
 const routes: Record<BottomTabKey, keyof RootStackParamList> = {
   home:    "Home",
@@ -31,7 +32,13 @@ export function BottomNavBar({ active, dark }: Props & { dark?: boolean }) {
   const navigation = useNavigation<Nav>();
   const insets     = useSafeAreaInsets();
 
-  const go = (key: BottomTabKey) => navigation.navigate(routes[key] as never);
+  const go = (key: BottomTabKey) => {
+    if (key === "map") {
+      void getTravelMode().then((on) => navigation.navigate(mapScreenForTravelMode(on)));
+      return;
+    }
+    navigation.navigate(routes[key] as never);
+  };
 
   return (
     /* Full-width: position absolute, left:0 right:0 bottom:0, NO side padding */

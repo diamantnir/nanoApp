@@ -19,7 +19,12 @@ export const API_CONFIG = {
     BRANDS: { LIST: "/api/brands" },
     WATCHES: { BY_BRAND: (brandId: string) => `/api/watches/brand/${brandId}` },
     POPUPS: { CHECK_USER: (userId: string) => `/api/popups/check/${userId}` },
+    OFFER_POPUP: {
+      CHECK: (userId: string) => `/api/offer-popup/check/${userId}`,
+      EVENT: "/api/offer-popup/event",
+    },
     RISK_LOCATIONS: { LIST: "/api/risk-locations" },
+    INSURANCE: { CONFIG: "/api/insurance/config" },
     SETTINGS: { GET: "/api/settings" },
     TERMS_PRIVACY: { GET: "/api/terms-privacy" },
   },

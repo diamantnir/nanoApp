@@ -135,6 +135,7 @@ export function GroupSubsection({ navigation, watches, watchesLoading }: Props) 
                 features: selectedWatch.features,
                 video: selectedWatch.video,
                 year: selectedWatch.year,
+                value: selectedWatch.value,
               }
             : null
         }

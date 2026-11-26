@@ -27,6 +27,8 @@ import { images } from "../constants/images";
 import { LONDON_CENTER } from "../constants/londonMapMarkers";
 import { MAPBOX_STYLE } from "../constants/mapboxStyles";
 import { circlePolygon } from "../lib/circlePolygon";
+import { DealerHalo } from "./DealerHalo";
+import { RiskZoneHalo } from "./RiskZoneHalo";
 import type { MapMarker, MapMarkerDetailRow } from "../types/mapMarker";
 
 export type LondonMapboxMapHandle = {
@@ -54,6 +56,8 @@ type Props = {
   userMarkerImageUri?: string;
   /** Red pins (search + catalog + demo): open city-risk popup instead of the inline sheet */
   onCityRiskPinPress?: (marker: MapMarker) => void;
+  onDealerPress?: (marker: MapMarker) => void;
+  selectedDealerId?: string | null;
   /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
   onMapUserInteraction?: () => void;
   /** Draw the large geospatial accuracy disk under the user puck */
@@ -103,39 +107,39 @@ function riskColors(score: number | undefined): RiskPalette {
   const s = score ?? 100;
   if (s > 60) {
     return {
-      fillColor: "rgba(251, 44, 54, 0.10)",
-      fillOutlineColor: "rgba(251, 44, 54, 0.20)",
-      lineColor: "rgba(251, 44, 54, 0.50)",
-      dotColor: "#FB2C36",
+      fillColor: "rgba(239, 68, 68, 0.16)",
+      fillOutlineColor: "rgba(239, 68, 68, 0.50)",
+      lineColor: "rgba(239, 68, 68, 0.50)",
+      dotColor: "#EF4444",
       textColorDark: "#fecaca",
       textColorLight: "#b91c1c",
       haloRadiusMeters: 600,
-      pillBorderColor: "rgba(251, 44, 54, 0.67)",
+      pillBorderColor: "rgba(239, 68, 68, 0.67)",
       pillBg: "#053A38",
     };
   }
   if (s >= 40) {
     return {
-      fillColor: "rgba(186, 145, 86, 0.12)",
-      fillOutlineColor: "rgba(186, 145, 86, 0.20)",
-      lineColor: "rgba(186, 145, 86, 0.45)",
-      dotColor: "#f97316",
+      fillColor: "rgba(217, 141, 26, 0.18)",
+      fillOutlineColor: "rgba(217, 141, 26, 0.60)",
+      lineColor: "rgba(217, 141, 26, 0.60)",
+      dotColor: "#D98D1A",
       textColorDark: "#fed7aa",
       textColorLight: "#c2410c",
       haloRadiusMeters: 420,
-      pillBorderColor: "rgba(249, 115, 22, 0.60)",
+      pillBorderColor: "rgba(217, 141, 26, 0.60)",
       pillBg: "#053A38",
     };
   }
   return {
-    fillColor: "rgba(186, 145, 86, 0.15)",
-    fillOutlineColor: "rgba(186, 145, 86, 0.20)",
-    lineColor: "rgba(186, 145, 86, 0.40)",
-    dotColor: "#16a34a",
-    textColorDark: "#bbf7d0",
-    textColorLight: "#15803d",
+    fillColor: "rgba(51, 115, 199, 0.18)",
+    fillOutlineColor: "rgba(51, 115, 199, 0.60)",
+    lineColor: "rgba(51, 115, 199, 0.60)",
+    dotColor: "#3373C7",
+    textColorDark: "#bfdbfe",
+    textColorLight: "#1d4ed8",
     haloRadiusMeters: 300,
-    pillBorderColor: "rgba(230, 230, 230, 0.30)",
+    pillBorderColor: "rgba(51, 115, 199, 0.60)",
     pillBg: "#023F3C",
   };
 }
@@ -190,6 +194,8 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
     showUserMarker = true,
     userMarkerImageUri,
     onCityRiskPinPress,
+    onDealerPress,
+    selectedDealerId = null,
     onMapUserInteraction,
     showUserZoneDisk = false,
     cameraPaddingBottom = 0,
@@ -234,37 +240,12 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
   );
 
   const backendPinMarkers = useMemo(() => markers.filter(isBackendPin), [markers]);
+  const dealerPins = useMemo(() => markers.filter((m) => m.kind === "dealer"), [markers]);
 
   const labeledBackendPins = useMemo(() => {
     if (Platform.OS !== "android") return backendPinMarkers;
     return nearestBackendPins(backendPinMarkers, center, ANDROID_MAX_BACKEND_PIN_LABELS);
   }, [backendPinMarkers, center]);
-
-  const backendHaloGeo = useMemo(() => {
-    const fillFeatures: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
-    const ringFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
-    for (const m of backendPinMarkers) {
-      const pal = riskColors(m.riskScore);
-      const disk = circlePolygon(m.coordinate, pal.haloRadiusMeters);
-      fillFeatures.push({
-        type: "Feature",
-        properties: {
-          fillColor: pal.fillColor,
-          fillOutlineColor: pal.fillOutlineColor,
-        },
-        geometry: disk,
-      });
-      ringFeatures.push({
-        type: "Feature",
-        properties: { lineColor: pal.lineColor },
-        geometry: { type: "LineString", coordinates: disk.coordinates[0]! },
-      });
-    }
-    return {
-      fills: { type: "FeatureCollection" as const, features: fillFeatures },
-      rings: { type: "FeatureCollection" as const, features: ringFeatures },
-    };
-  }, [backendPinMarkers]);
 
   const userZoneGeo = useMemo(
     () => circlePolygon(userMarkerCoordinate, USER_ZONE_RADIUS_METERS),
@@ -453,31 +434,6 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
             </Fragment>
           );
         })}
-        {backendHaloGeo.fills.features.length > 0 ? (
-          <>
-            <ShapeSource id="backend-halo-fills" shape={backendHaloGeo.fills}>
-              <FillLayer
-                id="backend-halo-fill"
-                minZoomLevel={12}
-                style={{
-                  fillColor: ["get", "fillColor"],
-                  fillOutlineColor: ["get", "fillOutlineColor"],
-                }}
-              />
-            </ShapeSource>
-            <ShapeSource id="backend-halo-rings" shape={backendHaloGeo.rings}>
-              <LineLayer
-                id="backend-halo-ring"
-                minZoomLevel={12}
-                style={{
-                  lineColor: ["get", "lineColor"],
-                  lineWidth: 1.6,
-                  lineDasharray: [1.2, 2.4],
-                }}
-              />
-            </ShapeSource>
-          </>
-        ) : null}
         {showUserMarker && showUserZoneDisk ? (
           <ShapeSource
             id="user-zone-disk"
@@ -509,7 +465,7 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
         />
         {/* ── Non-backend markers: geocode + demo pins via PointAnnotation ── */}
         {markers
-          .filter((m) => !isBackendPin(m))
+          .filter((m) => !isBackendPin(m) && m.kind !== "dealer")
           .map((m) => {
             const isGeocode = m.kind === "mapbox-geocode";
             return (
@@ -558,6 +514,43 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
             );
           })}
 
+        {dealerPins.map((m) => {
+          const selected = selectedDealerId === m.id;
+          const select = () => {
+            if (onDealerPress) onDealerPress(m);
+            else setDetail({ mode: "marker", marker: m });
+          };
+          const halo = (
+            <Pressable onPress={select} accessibilityRole="button" accessibilityLabel={m.label}>
+              <DealerHalo label={m.label} selected={selected} />
+            </Pressable>
+          );
+          const anchor = selected ? { x: 0.5, y: 0.78 } : { x: 0.5, y: 0.5 };
+          if (Platform.OS === "android") {
+            return (
+              <PointAnnotation
+                key={`${m.id}-${selected ? "on" : "off"}`}
+                id={`dealer-${m.id}-${selected ? "on" : "off"}`}
+                coordinate={m.coordinate}
+                anchor={anchor}
+                onSelected={select}
+              >
+                <View collapsable={false}>{halo}</View>
+              </PointAnnotation>
+            );
+          }
+          return (
+            <MarkerView
+              key={`${m.id}-${selected ? "on" : "off"}`}
+              coordinate={m.coordinate}
+              anchor={anchor}
+              allowOverlap
+              allowOverlapWithPuck
+            >
+              <View collapsable={false}>{halo}</View>
+            </MarkerView>
+          );
+        })}
         {/* ── Backend risk-city pins: MarkerView so the pill renders reliably ── */}
         {labeledBackendPins.map((m) => {
           const pal = riskColors(m.riskScore);
@@ -570,18 +563,20 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
               accessibilityRole="button"
               accessibilityLabel={m.label}
             >
-              <View
-                collapsable={false}
-                style={[
-                  styles.pinPill,
-                  { borderColor: pal.pillBorderColor, backgroundColor: pal.pillBg },
-                ]}
-              >
-                <View style={[styles.pinPillDot, { backgroundColor: pal.dotColor }]} />
-                <Text style={styles.pinPillText} numberOfLines={1}>
-                  {m.label}
-                </Text>
-              </View>
+              <RiskZoneHalo score={m.riskScore}>
+                <View
+                  collapsable={false}
+                  style={[
+                    styles.pinPill,
+                    { borderColor: pal.pillBorderColor, backgroundColor: pal.pillBg },
+                  ]}
+                >
+                  <View style={[styles.pinPillDot, { backgroundColor: pal.dotColor }]} />
+                  <Text style={styles.pinPillText} numberOfLines={1}>
+                    {m.label}
+                  </Text>
+                </View>
+              </RiskZoneHalo>
             </Pressable>
           );
           if (Platform.OS === "android") {

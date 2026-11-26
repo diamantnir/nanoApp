@@ -12,7 +12,14 @@ export type MapMarker = {
   /** Key / value rows — "intel card" style like geospatial viewers. */
   details?: MapMarkerDetailRow[];
   /** Indicates data source for styling copy. */
-  kind?: "risk-city" | "london-demo" | "user" | "mapbox-geocode";
+  kind?: "risk-city" | "london-demo" | "user" | "mapbox-geocode" | "dealer";
   /** 0–100 watch-theft risk score (average of neighborhood filter_data.watch_theft_risk). */
   riskScore?: number;
+  dealerAddress?: string;
+  dealerPhone?: string;
+  dealerHours?: string;
+  dealerPhoto?: string;
+  dealerWebsite?: string;
+  dealerSchedule?: string;
+  dealerServices?: string[];
 };

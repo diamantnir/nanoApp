@@ -16,19 +16,49 @@ import {
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
-import { SvgUri } from "react-native-svg";
+import Svg, { Path, SvgUri } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Fonts } from "../constants/typography";
 import type { RootStackParamList } from "../navigation/types";
+
+function DealerIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+      <Path
+        d="M15.75 6.75C15.75 7.995 14.745 9 13.5 9C12.255 9 11.25 7.995 11.25 6.75C11.25 7.995 10.245 9 9 9C7.755 9 6.75 7.995 6.75 6.75C6.75 7.995 5.745 9 4.5 9C3.255 9 2.25 7.995 2.25 6.75L3.375 3H14.625L15.75 6.75V15H10.5M2.25 6.75V15H7.5M7.5 15H10.5M7.5 15V11.25H10.5V15"
+        stroke="#00483F"
+        strokeWidth={1.125}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+function InsureIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+      <Path
+        d="M6.75 9L8.25 10.5L11.25 7.5M9 2.25L14.25 4.5V9C14.25 12.375 12 15 9 15.75C6 15 3.75 12.375 3.75 9V4.5L9 2.25Z"
+        stroke="#00483F"
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
 
 export type WatchDetailData = {
   _id?: string;
   name?: string;
   brand?: string;
+  model?: string;
   image?: string;
   features?: string[];
   video?: string;
   year?: number;
+  value?: number;
 };
 
 type Props = {
@@ -271,7 +301,7 @@ const fc = StyleSheet.create({
 });
 
 const SHEET_WIDTH = 375;
-const SHEET_HEIGHT_MAX = 500;
+const SHEET_HEIGHT_MAX = 640;
 const COLLAPSED_PEEK = 60;
 
 export function WatchDetailModal({
@@ -285,7 +315,7 @@ export function WatchDetailModal({
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const sheetWidth = Math.min(SHEET_WIDTH, screenWidth);
-  const sheetH = Math.min(SHEET_HEIGHT_MAX, Math.round(screenHeight * 0.82));
+  const sheetH = Math.min(SHEET_HEIGHT_MAX, Math.round(screenHeight * 0.88));
   const SNAP_EXPANDED = 0;
   const SNAP_MID = sheetH * 0.4;
   const SNAP_COLLAPSED = sheetH - COLLAPSED_PEEK;
@@ -525,6 +555,22 @@ export function WatchDetailModal({
     }),
   ).current;
 
+  const handleInsurePress = useCallback(() => {
+    if (!watch) return;
+    onClose();
+    navigation.navigate("Insurance", {
+      watch: {
+        id: watch._id,
+        name: watch.name,
+        brand: watch.brand,
+        model: watch.model,
+        year: watch.year,
+        value: watch.value,
+        image: watch.image,
+      },
+    });
+  }, [watch, onClose, navigation]);
+
   const handleWatchTutorialPress = useCallback(() => {
     if (!watch) return;
     onClose();
@@ -588,9 +634,7 @@ export function WatchDetailModal({
                 <View style={styles.handle} />
               </View>
 
-              <View
-                style={[styles.contentArea, { paddingBottom: insets.bottom + 12 }]}
-              >
+              <View style={styles.contentArea}>
                 <View style={styles.headerAndPanel} collapsable={false}>
                   <View style={styles.darkHeader} pointerEvents="none">
                     <Text style={styles.watchTitle} numberOfLines={2}>
@@ -601,7 +645,7 @@ export function WatchDetailModal({
                     </Text>
                   </View>
 
-                  <View style={styles.whitePanel}>
+                  <View style={[styles.whitePanel, { paddingBottom: insets.bottom + 16 }]}>
                     <View {...contentPanResponder.panHandlers} style={styles.featuresDragArea}>
                       <View pointerEvents="none">
                         <Text style={styles.featuresTitle}>Features</Text>
@@ -624,6 +668,22 @@ export function WatchDetailModal({
                       >
                         <Ionicons name="play-circle" size={20} color="#fff" />
                         <Text style={styles.ctaBtnText}>Watch Tutorial</Text>
+                      </Pressable>
+                      <Pressable style={styles.secondaryBtn} accessibilityRole="button">
+                        <DealerIcon />
+                        <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                          Service at an Authorized Dealer
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.secondaryBtn}
+                        onPress={handleInsurePress}
+                        accessibilityRole="button"
+                      >
+                        <InsureIcon />
+                        <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                          Insure this watch
+                        </Text>
                       </Pressable>
                     </View>
                   </View>
@@ -728,6 +788,7 @@ const styles = StyleSheet.create({
   // ── Wrapper that lets the image span dark → white ──
   headerAndPanel: {
     position: "relative",
+    flex: 1,
   },
 
   headerDragZone: {
@@ -785,12 +846,12 @@ const styles = StyleSheet.create({
 
   // ── White panel ──
   whitePanel: {
+    flex: 1,
     backgroundColor: "#fff",
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingHorizontal: 28,
     paddingTop: 28,
-    paddingBottom: 16,
     zIndex: 1,
   },
 
@@ -862,14 +923,15 @@ const styles = StyleSheet.create({
 
   // ── CTA ──
   ctaRow: {
-    alignItems: "center",
+    alignSelf: "stretch",
     marginTop: 8,
+    gap: 8,
   },
   ctaBtn: {
-    width: 238,
+    alignSelf: "stretch",
     height: 54,
     paddingVertical: 10,
-    paddingHorizontal: 54,
+    paddingHorizontal: 20,
     backgroundColor: "#023F3C",
     borderRadius: 50,
     flexDirection: "row",
@@ -883,6 +945,27 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyBold,
     lineHeight: 24,
     letterSpacing: 1,
+    textAlign: "center",
+  },
+  secondaryBtn: {
+    alignSelf: "stretch",
+    height: 48,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#00483F",
+    backgroundColor: "#fff",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  secondaryBtnText: {
+    flexShrink: 1,
+    color: "#00483F",
+    fontSize: 14,
+    fontFamily: Fonts.bodyMedium,
     textAlign: "center",
   },
 

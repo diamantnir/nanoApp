@@ -26,6 +26,12 @@ export type RiskNeighborhood = {
   risk_level?: string;
   crime_types?: string[];
   filter_data?: RiskNeighborhoodFilterData;
+  address?: string;
+  phone?: string;
+  hours?: string;
+  website?: string;
+  schedule?: string;
+  services?: string[];
 };
 
 /**

@@ -9,3 +9,8 @@ export async function getTravelMode(): Promise<boolean> {
 export async function setTravelMode(on: boolean): Promise<void> {
   travelModeOn = on;
 }
+
+/** Dark map while travel mode is on. Light map while it is off. */
+export function mapScreenForTravelMode(on = travelModeOn): "MapDark" | "MapLight" {
+  return on ? "MapDark" : "MapLight";
+}

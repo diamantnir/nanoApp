@@ -9,6 +9,7 @@ import type { RootStackParamList } from "../../../navigation/types";
 import { Fonts } from "../../../constants/typography";
 import type { RiskCityRow } from "../../../api/riskLocationsClient";
 import { HomeAreaPopupModal } from "../../../components/HomeAreaPopupModal";
+import { getTravelMode, mapScreenForTravelMode } from "../../../lib/travelMode";
 
 type RiskCityWithScore = RiskCityRow & {
   score: number;
@@ -142,7 +143,9 @@ export function HighRiskLocationsSection({ navigation }: Props) {
       <View style={styles.header}>
         <Text style={styles.title}>High Risk Locations</Text>
         <Pressable
-          onPress={() => navigation.navigate("MapDark")}
+          onPress={() => {
+            void getTravelMode().then((on) => navigation.navigate(mapScreenForTravelMode(on)));
+          }}
           style={styles.mapBtn}
           hitSlop={8}
         >

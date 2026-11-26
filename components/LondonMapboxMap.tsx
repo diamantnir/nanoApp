@@ -39,6 +39,8 @@ type Props = {
   userMarkerImageUri?: string;
   /** Red pins (search, catalog, demo): open city-risk popup */
   onCityRiskPinPress?: (marker: MapMarker) => void;
+  onDealerPress?: (marker: MapMarker) => void;
+  selectedDealerId?: string | null;
   /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
   onMapUserInteraction?: () => void;
   /** Draw the large geospatial accuracy disk under the user puck */

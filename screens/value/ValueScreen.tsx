@@ -19,6 +19,7 @@ import { AppHeader } from "../../components/AppHeader";
 import { BottomNavBar } from "../../components/BottomNavBar";
 import { Colors } from "../../constants/colors";
 import { webAsset } from "../../constants/webOrigin";
+import { fetchInsuranceConfig } from "../../lib/insuranceConfig";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
 import * as session from "../../lib/session";
 import type { RootStackParamList } from "../../navigation/types";
@@ -38,6 +39,34 @@ type Watch = {
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, "Value">;
+
+function InsureShieldIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
+      <Path
+        d="M7.50008 10L9.16675 11.6667L12.5001 8.33333M10.0001 2.5L15.8334 5V10C15.8334 13.75 13.3334 16.6667 10.0001 17.5C6.66675 16.6667 4.16675 13.75 4.16675 10V5L10.0001 2.5Z"
+        stroke="#00483F"
+        strokeWidth={1.33333}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+function AppraisalIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
+      <Path
+        d="M17.5 7.49992C17.5 8.88325 16.3833 9.99992 15 9.99992C13.6167 9.99992 12.5 8.88325 12.5 7.49992C12.5 8.88325 11.3833 9.99992 10 9.99992C8.61667 9.99992 7.5 8.88325 7.5 7.49992C7.5 8.88325 6.38333 9.99992 5 9.99992C3.61667 9.99992 2.5 8.88325 2.5 7.49992L3.75 3.33325H16.25L17.5 7.49992V16.6666H11.6667M2.5 7.49992V16.6666H8.33333M8.33333 16.6666H11.6667M8.33333 16.6666V12.4999H11.6667V16.6666"
+        stroke="#00483F"
+        strokeWidth={1.33333}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
 
 function ValueHelpIcon() {
   return (
@@ -119,6 +148,7 @@ export function ValueScreen({ navigation }: Props) {
   const [yearInput, setYearInput] = useState("");
   const [updating, setUpdating] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const [baseAnnualPercent, setBaseAnnualPercent] = useState(1.1);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +170,19 @@ export function ValueScreen({ navigation }: Props) {
     return () => { cancelled = true; };
   }, [navigation]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchInsuranceConfig().then((config) => {
+      if (!cancelled) setBaseAnnualPercent(config.baseAnnualPercent);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const total = watches.reduce((s, w) => s + (w.value || 0), 0);
+  const monthlyFrom = Math.round((total * baseAnnualPercent) / 100 / 12);
+  const watchLabel = watches.length === 1 ? "1 watch" : `${watches.length} watches`;
   const updatedDate = new Date().toLocaleDateString("en-US", { day: "numeric", month: "numeric", year: "numeric" });
 
   const saveYear = async (watchId: string) => {
@@ -202,6 +244,24 @@ export function ValueScreen({ navigation }: Props) {
               
               <Text style={styles.currencyTxt}>Updated Value as of {updatedDate}</Text>
             </View>
+          </View>
+        </View>
+
+        <View style={styles.actionRow}>
+          <Pressable
+            style={styles.actionCard}
+            onPress={() => navigation.navigate("Insurance")}
+            accessibilityRole="button"
+            accessibilityLabel={`Insure ${watchLabel}`}
+          >
+            <InsureShieldIcon />
+            <Text style={styles.actionTitle}>Insure {watchLabel}</Text>
+            <Text style={styles.actionSub}>From about {fmt(monthlyFrom)} a month</Text>
+          </Pressable>
+          <View style={styles.actionCard}>
+            <AppraisalIcon />
+            <Text style={styles.actionTitle}>Certified appraisal</Text>
+            <Text style={styles.actionSub}>At an Authorized Dealer</Text>
           </View>
         </View>
 
@@ -345,6 +405,32 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 14,
     color: "#383838",
+  },
+
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 24,
+  },
+  actionCard: {
+    flex: 1,
+    padding: 14,
+    gap: 10,
+    alignItems: "flex-start",
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E4E4E4",
+  },
+  actionTitle: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: "#141A19",
+  },
+  actionSub: {
+    fontFamily: Fonts.bodyLight,
+    fontSize: 12,
+    color: "#626B68",
   },
 
   collectionHeader: {

@@ -5,6 +5,15 @@
 		},
 		{
 			"path": "../nanoApi"
+		},
+		{
+			"path": "../nanoNewAdmin"
+		},
+		{
+			"path": "../nanoResources"
+		},
+		{
+			"path": "../nanoNewAdmin2"
 		}
 	],
 	"settings": {}

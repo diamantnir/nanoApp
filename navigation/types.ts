@@ -34,4 +34,16 @@ export type RootStackParamList = {
   Terms: undefined;
   Privacy: undefined;
   MapDark: undefined;
+  MapLight: undefined;
+  Insurance: { watch?: InsuranceFocusWatch } | undefined;
+};
+
+export type InsuranceFocusWatch = {
+  id?: string;
+  name?: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+  value?: number;
+  image?: string;
 };

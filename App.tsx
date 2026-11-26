@@ -5,8 +5,9 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import { useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { LoadingPassImage } from "./components/LoadingPassImage";
 import { ProtectPopupProvider } from "./context/ProtectPopupContext";
 import { OnboardingScreen } from "./screens/onboarding/OnboardingScreen";
@@ -26,6 +27,8 @@ import { ProtectScreen } from "./screens/protect/ProtectScreen";
 import { TermsScreen } from "./screens/legal/TermsScreen";
 import { PrivacyScreen } from "./screens/legal/PrivacyScreen";
 import { MapDarkScreen } from "./screens/map/MapDarkScreen";
+import { MapLightScreen } from "./screens/map/MapLightScreen";
+import { InsuranceFlow } from "./screens/insurance/InsuranceFlow";
 import type { RootStackParamList } from "./navigation/types";
 import {
   Fonts,
@@ -49,8 +52,10 @@ const navigationTheme = {
   },
 };
 
-// Keep splash visible while fonts load
-SplashScreen.preventAutoHideAsync().catch(() => {});
+// Do not hold the native splash (preventAutoHideAsync): on Android, a splash that stays up
+// while JS waits causes "App isn't responding" once the user taps. The JS loading view below
+// covers font loading instead.
+const FONT_LOAD_TIMEOUT_MS = 4000;
 
 // Global Roboto Regular default — every <Text> / <TextInput> inherits this
 // unless the style explicitly sets a different fontFamily.
@@ -66,7 +71,7 @@ TextInput.defaultProps.style = { fontFamily: Fonts.body };
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Oswald_300Light,
     Oswald_400Regular,
     Oswald_500Medium,
@@ -78,13 +83,16 @@ export default function App() {
     Roboto_700Bold,
   });
 
-  const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded) {
-      await SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded]);
+  const [fontTimedOut, setFontTimedOut] = useState(false);
+  const ready = fontsLoaded || fontError != null || fontTimedOut;
 
-  if (!fontsLoaded) {
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+    const t = setTimeout(() => setFontTimedOut(true), FONT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (!ready) {
     return (
       <View style={{ flex: 1, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
         <LoadingPassImage size="page" />
@@ -93,36 +101,40 @@ export default function App() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.appBackground }} onLayout={onLayoutRootView}>
-      <SafeAreaProvider>
-        <ProtectPopupProvider>
-          <NavigationContainer theme={navigationTheme}>
-            <StatusBar style="auto" />
-            <Stack.Navigator
-              initialRouteName="Onboarding"
-              screenOptions={{ headerShown: false, animation: "fade" }}
-            >
-              <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-              <Stack.Screen name="SelectBrand" component={SelectBrandScreen} />
-              <Stack.Screen name="SelectWatch" component={SelectWatchScreen} />
-              <Stack.Screen name="Purchase" component={PurchaseScreen} />
-              <Stack.Screen name="LoginEmail" component={LoginEmailScreen} />
-              <Stack.Screen name="LoginOtp" component={LoginOtpScreen} />
-              <Stack.Screen name="SignupFlow" component={SignupFlow} />
-              <Stack.Screen name="Home" component={HomeScreen} />
-              <Stack.Screen name="Profile" component={ProfileScreen} />
-              <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-              <Stack.Screen name="Value" component={ValueScreen} />
-              <Stack.Screen name="Tutorials" component={TutorialsScreen} />
-              <Stack.Screen name="Tutorial" component={TutorialDetailScreen} />
-              <Stack.Screen name="Protect" component={ProtectScreen} />
-              <Stack.Screen name="Terms" component={TermsScreen} />
-              <Stack.Screen name="Privacy" component={PrivacyScreen} />
-              <Stack.Screen name="MapDark" component={MapDarkScreen} />
-            </Stack.Navigator>
-          </NavigationContainer>
-        </ProtectPopupProvider>
-      </SafeAreaProvider>
+    <View style={{ flex: 1, backgroundColor: Colors.appBackground }}>
+      <AppErrorBoundary>
+        <SafeAreaProvider>
+          <ProtectPopupProvider>
+            <NavigationContainer theme={navigationTheme}>
+              <StatusBar style="auto" />
+              <Stack.Navigator
+                initialRouteName="Onboarding"
+                screenOptions={{ headerShown: false, animation: "fade" }}
+              >
+                <Stack.Screen name="Onboarding" component={OnboardingScreen} />
+                <Stack.Screen name="SelectBrand" component={SelectBrandScreen} />
+                <Stack.Screen name="SelectWatch" component={SelectWatchScreen} />
+                <Stack.Screen name="Purchase" component={PurchaseScreen} />
+                <Stack.Screen name="LoginEmail" component={LoginEmailScreen} />
+                <Stack.Screen name="LoginOtp" component={LoginOtpScreen} />
+                <Stack.Screen name="SignupFlow" component={SignupFlow} />
+                <Stack.Screen name="Home" component={HomeScreen} />
+                <Stack.Screen name="Profile" component={ProfileScreen} />
+                <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+                <Stack.Screen name="Value" component={ValueScreen} />
+                <Stack.Screen name="Tutorials" component={TutorialsScreen} />
+                <Stack.Screen name="Tutorial" component={TutorialDetailScreen} />
+                <Stack.Screen name="Protect" component={ProtectScreen} />
+                <Stack.Screen name="Terms" component={TermsScreen} />
+                <Stack.Screen name="Privacy" component={PrivacyScreen} />
+                <Stack.Screen name="MapDark" component={MapDarkScreen} />
+                <Stack.Screen name="MapLight" component={MapLightScreen} />
+                <Stack.Screen name="Insurance" component={InsuranceFlow} />
+              </Stack.Navigator>
+            </NavigationContainer>
+          </ProtectPopupProvider>
+        </SafeAreaProvider>
+      </AppErrorBoundary>
     </View>
   );
 }

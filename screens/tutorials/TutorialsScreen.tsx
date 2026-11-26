@@ -27,7 +27,7 @@ import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Tutorials">;
 
-type RowWatch = TutorialWatchParams & { _id: string };
+type RowWatch = TutorialWatchParams & { _id: string; value?: number };
 
 export function TutorialsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
@@ -62,6 +62,7 @@ export function TutorialsScreen({ navigation }: Props) {
           features: w.features as string[] | undefined,
           year: typeof w.year === "number" ? w.year : undefined,
           model: w.model as string | undefined,
+          value: Number(w.value ?? 0),
         })) as RowWatch[];
         setWatches(mapped.reverse());
       } else setErr("Failed to load watches");
@@ -213,6 +214,8 @@ export function TutorialsScreen({ navigation }: Props) {
                 features: pick.features,
                 video: pick.video,
                 year: pick.year,
+                model: pick.model,
+                value: pick.value,
               }
             : null
         }
