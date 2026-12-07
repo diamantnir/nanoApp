@@ -107,6 +107,7 @@ const styles = StyleSheet.create({
     height: IDLE,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "transparent",
   },
   selectedWrap: {
     width: 260,

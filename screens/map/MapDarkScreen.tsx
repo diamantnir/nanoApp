@@ -200,7 +200,7 @@ function FilterIcon({ color = GOLD }: { color?: string }) {
 }
 
 
-export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
+export function MapDarkScreen({ navigation, route, appearance = "dark" }: Props) {
   const mapRef = useRef<LondonMapboxMapHandle>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [avatarInitial, setAvatarInitial] = useState("U");
@@ -555,9 +555,19 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
         setTravelOnState(on);
         const want = mapScreenForTravelMode(on);
         const here = appearance === "dark" ? "MapDark" : "MapLight";
-        if (want !== here) navigation.replace(want);
+        if (want !== here) navigation.replace(want, route.params);
       });
-    }, [appearance, navigation]),
+    }, [appearance, navigation, route.params]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!route.params?.openDealers) return;
+      setSheetTopic("dealers");
+      setMapLayer("dealers");
+      animateSheet("mid");
+      navigation.setParams({ openDealers: undefined });
+    }, [route.params?.openDealers, navigation, animateSheet]),
   );
 
   const setTravelOn = useCallback((on: boolean) => {
@@ -574,6 +584,7 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
   const isLightMap = appearance === "light";
   const accent = isLightMap ? "#004842" : GOLD;
   const [selectedDealer, setSelectedDealer] = useState<MapMarker | null>(null);
+  const [dealerCardVisible, setDealerCardVisible] = useState(false);
   const [dealerDetailsOpen, setDealerDetailsOpen] = useState(false);
 
   const markers = useMemo(() => {
@@ -776,7 +787,9 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
   const onDealerPress = useCallback(
     (marker: MapMarker) => {
       setCityRiskContext(null);
+      setDealerDetailsOpen(false);
       setSelectedDealer(marker);
+      setDealerCardVisible(true);
       animateSheet("collapsed");
     },
     [animateSheet],
@@ -903,6 +916,13 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
             onCityRiskPinPress={onCityRiskPinPress}
             onDealerPress={onDealerPress}
             selectedDealerId={selectedDealer?.id ?? null}
+            onMapBackgroundPress={() => {
+              if (dealerCardVisible) {
+                setDealerCardVisible(false);
+                setSelectedDealer(null);
+              }
+              if (currentSnapRef.current !== "collapsed") animateSheet("collapsed");
+            }}
           />
         ) : (
           <View style={styles.mapLoading}>
@@ -956,17 +976,6 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
           riskLabel={theftZoneLabel}
           onPress={() => setFiltersOpen(true)}
         />
-        {/* Tap map → collapse sheet to tiny peek (any non-collapsed state) */}
-        {sheetSnap !== "collapsed" && (
-          <Pressable
-            style={[StyleSheet.absoluteFill, { zIndex: 4 }]}
-            onPress={() => {
-              animateSheet("collapsed");
-              setSelectedDealer(null);
-            }}
-          />
-        )}
-
         {/* ── Bottom sheet ── */}
         <Animated.View
           style={[
@@ -1162,7 +1171,9 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
                       key={marker.id}
                       style={styles.dealerRow}
                       onPress={() => {
+                        setDealerCardVisible(false);
                         setSelectedDealer(marker);
+                        setDealerDetailsOpen(true);
                         mapRef.current?.flyToCenter(marker.coordinate, 14);
                       }}
                     >
@@ -1278,13 +1289,13 @@ export function MapDarkScreen({ navigation, appearance = "dark" }: Props) {
           </Pressable>
         </Animated.View>
 
-        {selectedDealer ? (
+        {selectedDealer && dealerCardVisible && !dealerDetailsOpen ? (
           <View pointerEvents="box-none" style={styles.dealerCardWrap}>
             <DealerPopupCard
               marker={selectedDealer}
               distanceMeters={dealerDistanceM}
               onClose={() => {
-                setDealerDetailsOpen(false);
+                setDealerCardVisible(false);
                 setSelectedDealer(null);
               }}
               onDetails={() => setDealerDetailsOpen(true)}
@@ -1607,7 +1618,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 108,
-    zIndex: 18,
+    zIndex: 22,
+    elevation: 22,
     alignItems: "center",
   },
   sheet: {

@@ -33,8 +33,8 @@ export type RootStackParamList = {
   Protect: undefined;
   Terms: undefined;
   Privacy: undefined;
-  MapDark: undefined;
-  MapLight: undefined;
+  MapDark: { openDealers?: boolean } | undefined;
+  MapLight: { openDealers?: boolean } | undefined;
   Insurance: { watch?: InsuranceFocusWatch } | undefined;
 };
 

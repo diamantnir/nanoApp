@@ -43,6 +43,8 @@ type Props = {
   selectedDealerId?: string | null;
   /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
   onMapUserInteraction?: () => void;
+  /** Empty-map tap (not a pin). Used to collapse the sheet. */
+  onMapBackgroundPress?: () => void;
   /** Draw the large geospatial accuracy disk under the user puck */
   showUserZoneDisk?: boolean;
   /** Shift map center upward so the user puck stays above overlays (e.g. bottom sheet). */
@@ -128,7 +130,10 @@ export const LondonMapboxMap = forwardRef<LondonMapboxMapHandle, Props>(
           variant={props.variant}
           zoomLevel={props.zoomLevel}
           onCityRiskPinPress={props.onCityRiskPinPress}
+          onDealerPress={props.onDealerPress}
+          selectedDealerId={props.selectedDealerId}
           onMapUserInteraction={props.onMapUserInteraction}
+          onMapBackgroundPress={props.onMapBackgroundPress}
           showUserZoneDisk={props.showUserZoneDisk}
           cameraPaddingBottom={props.cameraPaddingBottom}
         />

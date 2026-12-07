@@ -22,42 +22,35 @@ import { resolveMediaUrl } from "../../lib/mediaUrl";
 import { apiErrorMessage, parseApiResponse } from "../../lib/parseApiResponse";
 import * as session from "../../lib/session";
 import { API_CONFIG, buildApiUrl } from "../../lib/userApi";
+import { getTravelMode, mapScreenForTravelMode } from "../../lib/travelMode";
 import type { RootStackParamList } from "../../navigation/types";
 import { Fonts } from "../../constants/typography";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Profile">;
 
-function TagIcon() {
+function InsuranceIcon() {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M12.586 2.586C12.211 2.2109 11.7024 2.00011 11.172 2H4C3.46957 2 2.96086 2.21071 2.58579 2.58579C2.21071 2.96086 2 3.46957 2 4V11.172C2.00011 11.7024 2.2109 12.211 2.586 12.586L11.29 21.29C11.7445 21.7416 12.3592 21.9951 13 21.9951C13.6408 21.9951 14.2555 21.7416 14.71 21.29L21.29 14.71C21.7416 14.2555 21.9951 13.6408 21.9951 13C21.9951 12.3592 21.7416 11.7445 21.29 11.29L12.586 2.586Z"
+        d="M9 12L11 14L15 10M12 3L19 6V12C19 16.5 16 20 12 21C8 20 5 16.5 5 12V6L12 3Z"
         stroke="#000"
         strokeWidth={1.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <Path
-        d="M7.5 8.75C8.19036 8.75 8.75 8.19036 8.75 7.5C8.75 6.80964 8.19036 6.25 7.5 6.25C6.80964 6.25 6.25 6.80964 6.25 7.5C6.25 8.19036 6.80964 8.75 7.5 8.75Z"
-        fill="#000"
-      />
     </Svg>
   );
 }
 
-function LockIcon() {
+function DealersIcon() {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M6 11H18C19.1046 11 20 11.8954 20 13V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19V13C4 11.8954 4.89543 11 6 11Z"
-        stroke="#000"
-        strokeWidth={1.5}
-      />
-      <Path
-        d="M8 11V7C8 5.93913 8.42143 4.92172 9.17157 4.17157C9.92172 3.42143 10.9391 3 12 3C13.0609 3 14.0783 3.42143 14.8284 4.17157C15.5786 4.92172 16 5.93913 16 7V11"
+        d="M21 9C21 10.66 19.66 12 18 12C16.34 12 15 10.66 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 10.66 7.66 12 6 12C4.34 12 3 10.66 3 9L4.5 4H19.5L21 9V20H14M3 9V20H10M10 20H14M10 20V15H14V20"
         stroke="#000"
         strokeWidth={1.5}
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </Svg>
   );
@@ -212,31 +205,34 @@ export function ProfileScreen({ navigation }: Props) {
         </Pressable>
 
         <ProfileRule />
-        <Text style={styles.productsLabel}>MY PRODUCTS</Text>
-        <View style={styles.productRow}>
-          <TagIcon />
-          <View style={styles.productCopy}>
-            <Text style={styles.productTitle}>Mini Tags</Text>
-            <Text style={styles.productSub}>Premium Travel Case · 3 Watch Box</Text>
-          </View>
-          <View style={styles.countBadge}>
-            <Text style={styles.countTxt}>2</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#b0b0b0" />
-        </View>
+        <Text style={styles.productsLabel}>SERVICES</Text>
         <Pressable
           style={styles.productRow}
           onPress={() => navigation.navigate("Insurance")}
           accessibilityRole="button"
-          accessibilityLabel="Nano Secure"
+          accessibilityLabel="Insurance"
         >
-          <LockIcon />
+          <InsuranceIcon />
           <View style={styles.productCopy}>
-            <Text style={styles.productTitle}>Nano Secure</Text>
-            <Text style={styles.productSub}>1 lock registered</Text>
+            <Text style={styles.productTitle}>Insurance</Text>
+            <Text style={styles.productSub}>Get a quote for your watches</Text>
           </View>
-          <View style={styles.countBadge}>
-            <Text style={styles.countTxt}>1</Text>
+          <Ionicons name="chevron-forward" size={18} color="#b0b0b0" />
+        </Pressable>
+        <Pressable
+          style={styles.productRow}
+          onPress={() => {
+            void getTravelMode().then((on) => {
+              navigation.navigate(mapScreenForTravelMode(on), { openDealers: true });
+            });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Authorized Dealers"
+        >
+          <DealersIcon />
+          <View style={styles.productCopy}>
+            <Text style={styles.productTitle}>Authorized Dealers</Text>
+            <Text style={styles.productSub}>Find a Nano Clear service point</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#b0b0b0" />
         </Pressable>

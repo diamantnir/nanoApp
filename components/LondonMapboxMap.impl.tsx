@@ -60,6 +60,7 @@ type Props = {
   selectedDealerId?: string | null;
   /** Fired when the user pans/zooms/rotates the map (not programmatic camera moves). */
   onMapUserInteraction?: () => void;
+  onMapBackgroundPress?: () => void;
   /** Draw the large geospatial accuracy disk under the user puck */
   showUserZoneDisk?: boolean;
   /** Shift map center upward so the user puck stays above overlays (e.g. bottom sheet). */
@@ -197,12 +198,19 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
     onDealerPress,
     selectedDealerId = null,
     onMapUserInteraction,
+    onMapBackgroundPress,
     showUserZoneDisk = false,
     cameraPaddingBottom = 0,
   },
   ref,
 ) {
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
+  const zoomRef = useRef(zoomLevel);
+  const ignoreMapPressUntil = useRef(0);
+
+  useEffect(() => {
+    zoomRef.current = zoomLevel;
+  }, [zoomLevel]);
 
   const cameraPadding = useMemo(
     () => ({
@@ -252,13 +260,56 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
     [userMarkerCoordinate],
   );
 
+  const [detail, setDetail] = useState<DetailState | null>(null);
+
   const handleRegionDidChange = useCallback(
-    (feature: GeoJSON.Feature<GeoJSON.Point, { isUserInteraction?: boolean }>) => {
+    (feature: GeoJSON.Feature<GeoJSON.Point, { isUserInteraction?: boolean; zoomLevel?: number }>) => {
+      const z = feature.properties?.zoomLevel;
+      if (typeof z === "number" && Number.isFinite(z)) zoomRef.current = z;
       if (feature.properties?.isUserInteraction) {
         onMapUserInteraction?.();
       }
     },
     [onMapUserInteraction],
+  );
+
+  const selectDealer = useCallback(
+    (marker: MapMarker) => {
+      ignoreMapPressUntil.current = Date.now() + 450;
+      setDetail(null);
+      onDealerPress?.(marker);
+    },
+    [onDealerPress],
+  );
+
+  const handleMapPress = useCallback(
+    (feature: GeoJSON.Feature<GeoJSON.Point>) => {
+      if (Date.now() < ignoreMapPressUntil.current) return;
+      const coords = feature.geometry?.coordinates;
+      if (!coords || coords.length < 2) {
+        onMapBackgroundPress?.();
+        return;
+      }
+      const [lng, lat] = coords;
+      const mpp =
+        (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoomRef.current;
+      const hitMeters = Math.max(mpp * 62, 40);
+      let best: MapMarker | null = null;
+      let bestD = Infinity;
+      for (const m of dealerPins) {
+        const d = haversineMeters(lng, lat, m.coordinate[0], m.coordinate[1]);
+        if (d < bestD) {
+          bestD = d;
+          best = m;
+        }
+      }
+      if (best && bestD <= hitMeters) {
+        selectDealer(best);
+        return;
+      }
+      onMapBackgroundPress?.();
+    },
+    [dealerPins, onMapBackgroundPress, selectDealer],
   );
 
   const geoPulse = useRef(new Animated.Value(1)).current;
@@ -284,8 +335,6 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
     loop.start();
     return () => loop.stop();
   }, [geocodeMarkers.length, geoPulse]);
-
-  const [detail, setDetail] = useState<DetailState | null>(null);
 
   const closeDetail = useCallback(() => setDetail(null), []);
 
@@ -382,6 +431,7 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
         scrollEnabled
         zoomEnabled
         onRegionDidChange={handleRegionDidChange}
+        onPress={handleMapPress}
       >
         {geocodeMarkers.map((m) => {
           const safe = m.id.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -516,39 +566,19 @@ const LondonMapboxMapImpl = forwardRef<LondonMapboxMapHandle, Props>(function Lo
 
         {dealerPins.map((m) => {
           const selected = selectedDealerId === m.id;
-          const select = () => {
-            if (onDealerPress) onDealerPress(m);
-            else setDetail({ mode: "marker", marker: m });
-          };
-          const halo = (
-            <Pressable onPress={select} accessibilityRole="button" accessibilityLabel={m.label}>
-              <DealerHalo label={m.label} selected={selected} />
-            </Pressable>
-          );
           const anchor = selected ? { x: 0.5, y: 0.78 } : { x: 0.5, y: 0.5 };
-          if (Platform.OS === "android") {
-            return (
-              <PointAnnotation
-                key={`${m.id}-${selected ? "on" : "off"}`}
-                id={`dealer-${m.id}-${selected ? "on" : "off"}`}
-                coordinate={m.coordinate}
-                anchor={anchor}
-                onSelected={select}
-              >
-                <View collapsable={false}>{halo}</View>
-              </PointAnnotation>
-            );
-          }
           return (
-            <MarkerView
+            <PointAnnotation
               key={`${m.id}-${selected ? "on" : "off"}`}
+              id={`dealer-${m.id}-${selected ? "on" : "off"}`}
               coordinate={m.coordinate}
               anchor={anchor}
-              allowOverlap
-              allowOverlapWithPuck
+              onSelected={() => selectDealer(m)}
             >
-              <View collapsable={false}>{halo}</View>
-            </MarkerView>
+              <View collapsable={false}>
+                <DealerHalo label={m.label} selected={selected} />
+              </View>
+            </PointAnnotation>
           );
         })}
         {/* ── Backend risk-city pins: MarkerView so the pill renders reliably ── */}

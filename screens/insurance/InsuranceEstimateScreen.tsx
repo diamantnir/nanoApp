@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Fonts } from "../../constants/typography";
 import { buildQuote, formatPercent, formatUsd } from "../../lib/insuranceConfig";
 import type { InsuranceStackParamList } from "./insuranceNavigation";
@@ -15,6 +17,9 @@ const coverage = [
   "Covers loss, theft, damage and disappearance",
   "Licensed in all 50 states and Washington, DC",
 ];
+
+const CUBE_COUNT = 7;
+const LOAD_MS = 7000;
 
 export function InsuranceEstimateScreen({ navigation }: Props) {
   const { config, watches, area, flightTierId, securityId, resetAnswers } = useInsurance();
@@ -33,6 +38,35 @@ export function InsuranceEstimateScreen({ navigation }: Props) {
     flight ? `Flights: ${flight.label}` : "",
     security ? security.label : "",
   ].filter(Boolean);
+  const [filledCubes, setFilledCubes] = useState(0);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const step = LOAD_MS / CUBE_COUNT;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (let i = 1; i <= CUBE_COUNT; i++) {
+      timers.push(setTimeout(() => setFilledCubes(i), i * step));
+    }
+    timers.push(setTimeout(() => setReady(true), LOAD_MS));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  if (!ready) {
+    return (
+      <SafeAreaView style={styles.loaderSafe} edges={["top", "left", "right"]}>
+        <View style={styles.loader}>
+          <Eyebrow>CALCULATING</Eyebrow>
+          <Text style={styles.loaderTitle}>Building your estimate</Text>
+          <Text style={styles.loaderSub}>Matching your collection and answers to coverage.</Text>
+          <View style={styles.cubes} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: CUBE_COUNT, now: filledCubes }}>
+            {Array.from({ length: CUBE_COUNT }, (_, index) => (
+              <View key={index} style={[styles.cube, index < filledCubes && styles.cubeOn]} />
+            ))}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <InsuranceScreen>
@@ -141,6 +175,13 @@ export function InsuranceEstimateScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  loaderSafe: { flex: 1, backgroundColor: Ins.white },
+  loader: { flex: 1, justifyContent: "center", paddingHorizontal: 28, gap: 10 },
+  loaderTitle: { fontFamily: Fonts.titleLight, fontSize: 28, lineHeight: 34, color: Ins.green },
+  loaderSub: { fontFamily: Fonts.bodyLight, fontSize: 14, lineHeight: 20, color: Ins.muted, marginBottom: 10 },
+  cubes: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cube: { width: 28, height: 28, borderRadius: 6, backgroundColor: Ins.mist },
+  cubeOn: { backgroundColor: Ins.green },
   copy: { gap: 6 },
   h1: { fontFamily: Fonts.titleLight, fontSize: 28, lineHeight: 34, color: Ins.green },
   priceCard: { backgroundColor: Ins.greenDeep, borderRadius: 22, paddingHorizontal: 20, paddingVertical: 22, gap: 6 },

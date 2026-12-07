@@ -14,6 +14,9 @@
 		},
 		{
 			"path": "../nanoNewAdmin2"
+		},
+		{
+			"path": "../nanoClearChanges"
 		}
 	],
 	"settings": {}
